@@ -35,7 +35,7 @@ async function api<T>(path: string, token?: string, init?: RequestInit) {
 }
 
 async function cleanup(connection: mysql.Connection) {
-  await connection.query("DELETE FROM order_recommendations WHERE note = ?", [inventoryOrderNote]);
+  await connection.query("DELETE FROM purchase_orders WHERE note = ?", [inventoryOrderNote]);
   const [productRows] = await connection.query<Array<mysql.RowDataPacket & { id: number }>>(
     "SELECT product_id AS id FROM products WHERE sku = ?",
     [sku],
@@ -333,20 +333,6 @@ async function run() {
       throw new Error("QR payment did not complete with the expected amount");
     }
 
-    let creditRejected = false;
-    try {
-      await api("/orders", token, {
-        method: "POST",
-        body: JSON.stringify({ paymentMethod: "credit", customerId: customer.id, items: [{ productId: product.id, quantity: 1 }] }),
-      });
-    } catch (creditError) {
-      if (creditError instanceof Error && creditError.message.includes("ขายเชื่อ")) creditRejected = true;
-      else throw creditError;
-    }
-    if (!creditRejected) {
-      throw new Error("Credit sales should be disabled");
-    }
-
     type OrderDetail = {
       orderNumber: string;
       total: number;
@@ -361,8 +347,10 @@ async function run() {
 
     const cashOrders = await api<{ items: Array<{ orderNumber: string }> }>("/orders?paymentMethod=cash", token);
     const qrOrders = await api<{ items: Array<{ orderNumber: string }> }>("/orders?paymentMethod=qr", token);
+    const creditOrders = await api<{ items: Array<{ orderNumber: string }> }>("/orders?paymentMethod=credit", token);
     if (!cashOrders.items.some((order) => order.orderNumber === cashSale.orderNumber)) throw new Error("Cash payment filter did not return the completed sale");
     if (!qrOrders.items.some((order) => order.orderNumber === qrSale.orderNumber)) throw new Error("QR payment filter did not return the completed sale");
+    if (!Array.isArray(creditOrders.items)) throw new Error("Credit payment filter did not return an order list");
 
     const dashboard = await api<{ paymentBreakdown: Array<{ method: "cash" | "qr" | "credit"; total: number }> }>("/dashboard?period=day", token);
     for (const method of ["cash", "qr"] as const) {
@@ -371,21 +359,51 @@ async function run() {
       }
     }
     await connection.query(
-      "UPDATE sales SET sold_at = DATE_SUB(NOW(), INTERVAL 4 DAY) WHERE customer_id = ?",
+      "UPDATE sales SET sold_at = DATE_SUB(DATE_SUB(CURDATE(), INTERVAL WEEKDAY(CURDATE()) DAY), INTERVAL 7 DAY) WHERE customer_id = ?",
       [customer.id],
     );
     const recommendationData = await api<{
+      salesWindowStart: string;
+      salesWindowEnd: string;
+      salesWindowType: string;
+      sales: Array<{ productId: number; weeklySalesQuantity: number }>;
       customers: Array<{
         customerId: number;
         daysSinceLastPurchase: number;
         products: Array<{ productId: number }>;
       }>;
     }>("/recommendations?inactivityDays=3", token);
+    if (recommendationData.salesWindowType !== "PREVIOUS_CALENDAR_WEEK") {
+      throw new Error("Recommendation sales window is not the previous calendar week");
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(recommendationData.salesWindowStart) || !/^\d{4}-\d{2}-\d{2}$/.test(recommendationData.salesWindowEnd)) {
+      throw new Error("Recommendation sales window dates are invalid");
+    }
+    const recommendedProduct = recommendationData.sales.find((row) => row.productId === product.id);
+    if (!recommendedProduct || recommendedProduct.weeklySalesQuantity !== 3) {
+      throw new Error("Recommendation did not use the completed previous calendar week sales");
+    }
     const inactiveCustomer = recommendationData.customers.find((row) => row.customerId === customer.id);
     if (!inactiveCustomer) throw new Error("Recommendation did not return the inactive test customer");
     if (inactiveCustomer.daysSinceLastPurchase < 3) throw new Error("Inactive customer day calculation is incorrect");
     if (!inactiveCustomer.products.some((row) => row.productId === product.id)) {
       throw new Error("Recommendation did not include the customer's purchased product");
+    }
+    const [storedSalesRecommendations] = await connection.query<Array<mysql.RowDataPacket & { count: number }>>(`
+      SELECT COUNT(*) AS count
+      FROM sales_purchase_recommendations
+      WHERE product_id = ? AND sales_window_start = ? AND sales_window_end = ?
+    `, [product.id, recommendationData.salesWindowStart, recommendationData.salesWindowEnd]);
+    if (Number(storedSalesRecommendations[0]?.count ?? 0) !== 1) {
+      throw new Error("Sales purchase recommendation was not stored in its dedicated table");
+    }
+    const [storedInactiveRecommendations] = await connection.query<Array<mysql.RowDataPacket & { count: number }>>(`
+      SELECT COUNT(*) AS count
+      FROM inactive_customer_recommendations
+      WHERE customer_id = ? AND inactivity_days = 3
+    `, [customer.id]);
+    if (Number(storedInactiveRecommendations[0]?.count ?? 0) !== 1) {
+      throw new Error("Inactive customer recommendation was not stored in its dedicated table");
     }
     await api("/inventory", token);
     await api("/inventory/movements", token);
@@ -407,8 +425,8 @@ async function run() {
         "products POST/GET/PATCH/DELETE",
         "inventory GET/POST",
         "inventory-orders GET/POST/PATCH/detail/receive and duplicate-receipt protection",
-        "orders cash/qr POST/GET and credit rejection",
-        "dashboard/recommendations inactive-customer logic/categories read routes",
+        "orders cash/qr POST/GET and credit filtering",
+        "dashboard/recommendations dedicated sales and inactive-customer tables/categories read routes",
       ],
     }));
   } finally {

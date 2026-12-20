@@ -4,6 +4,15 @@ import { resolve } from "node:path";
 import mysql, { RowDataPacket } from "mysql2/promise";
 import { env } from "../config/env";
 
+async function tableExists(connection: mysql.Connection, tableName: string) {
+  const [rows] = await connection.query<Array<RowDataPacket & { count: number }>>(`
+    SELECT COUNT(*) AS count
+    FROM information_schema.tables
+    WHERE table_schema = DATABASE() AND table_name = ?
+  `, [tableName]);
+  return Number(rows[0]?.count ?? 0) > 0;
+}
+
 async function columnExists(connection: mysql.Connection, tableName: string, columnName: string) {
   const [rows] = await connection.query<Array<RowDataPacket & { count: number }>>(`
     SELECT COUNT(*) AS count
@@ -92,6 +101,21 @@ async function initializeDatabase() {
     if (!(await columnExists(connection, "suppliers", "products_supplied"))) {
       await connection.query("ALTER TABLE suppliers ADD COLUMN products_supplied TEXT NULL AFTER line_id");
     }
+    if (!(await columnExists(connection, "supplier_order_schedules", "recurrence_type"))) {
+      await connection.query("ALTER TABLE supplier_order_schedules ADD COLUMN recurrence_type ENUM('ONCE', 'WEEKLY', 'INTERVAL') NOT NULL DEFAULT 'ONCE' AFTER order_date");
+    }
+    if (!(await columnExists(connection, "supplier_order_schedules", "recurrence_weekday"))) {
+      await connection.query("ALTER TABLE supplier_order_schedules ADD COLUMN recurrence_weekday TINYINT UNSIGNED NULL AFTER recurrence_type");
+    }
+    if (!(await columnExists(connection, "supplier_order_schedules", "recurrence_weekdays"))) {
+      await connection.query("ALTER TABLE supplier_order_schedules ADD COLUMN recurrence_weekdays VARCHAR(20) NULL AFTER recurrence_weekday");
+    }
+    if (!(await columnExists(connection, "supplier_order_schedules", "recurrence_interval_days"))) {
+      await connection.query("ALTER TABLE supplier_order_schedules ADD COLUMN recurrence_interval_days SMALLINT UNSIGNED NULL AFTER recurrence_weekdays");
+    }
+    if (!(await columnExists(connection, "supplier_order_schedules", "end_date"))) {
+      await connection.query("ALTER TABLE supplier_order_schedules ADD COLUMN end_date DATE NULL AFTER recurrence_interval_days");
+    }
     if (!(await columnExists(connection, "products", "supplier_id"))) {
       await connection.query("ALTER TABLE products ADD COLUMN supplier_id INT UNSIGNED NULL AFTER category_id");
     }
@@ -144,25 +168,33 @@ async function initializeDatabase() {
         ON DELETE SET NULL ON UPDATE CASCADE
       `);
     }
-    await connection.query(`
-      ALTER TABLE order_recommendations
-      MODIFY COLUMN status ENUM('DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'RECEIVED') NOT NULL DEFAULT 'DRAFT'
-    `);
-    if (!(await columnExists(connection, "order_recommendations", "goods_receipt_id"))) {
-      await connection.query("ALTER TABLE order_recommendations ADD COLUMN goods_receipt_id INT UNSIGNED NULL AFTER note");
-    }
-    if (!(await indexExists(connection, "order_recommendations", "uq_order_recommendations_receipt"))) {
+    // Migrate legacy purchase orders without deleting the old tables. Runtime
+    // reads and writes now use purchase_orders and purchase_order_items only.
+    if (await tableExists(connection, "order_recommendations")) {
       await connection.query(`
         ALTER TABLE order_recommendations
-        ADD UNIQUE INDEX uq_order_recommendations_receipt (goods_receipt_id)
+        MODIFY COLUMN status ENUM('DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'RECEIVED') NOT NULL DEFAULT 'DRAFT'
+      `);
+      if (!(await columnExists(connection, "order_recommendations", "goods_receipt_id"))) {
+        await connection.query("ALTER TABLE order_recommendations ADD COLUMN goods_receipt_id INT UNSIGNED NULL AFTER note");
+      }
+      await connection.query(`
+        INSERT IGNORE INTO purchase_orders (
+          purchase_order_id, created_by, purchase_order_date, status, note, goods_receipt_id
+        )
+        SELECT recommendation_id, created_by, recommendation_date, status, note, goods_receipt_id
+        FROM order_recommendations
       `);
     }
-    if (!(await constraintExists(connection, "order_recommendations", "fk_order_recommendations_receipt"))) {
+    if (await tableExists(connection, "order_recommendation_items")) {
       await connection.query(`
-        ALTER TABLE order_recommendations
-        ADD CONSTRAINT fk_order_recommendations_receipt
-        FOREIGN KEY (goods_receipt_id) REFERENCES goods_receipts (receipt_id)
-        ON DELETE SET NULL ON UPDATE CASCADE
+        INSERT IGNORE INTO purchase_order_items (
+          purchase_order_item_id, purchase_order_id, product_id, ordered_quantity_base,
+          approved_quantity_base, historical_sales_qty_base
+        )
+        SELECT recommendation_item_id, recommendation_id, product_id, suggested_quantity_base,
+          approved_quantity_base, historical_sales_qty_base
+        FROM order_recommendation_items
       `);
     }
     for (const roleName of ["owner", "cashier", "stock"]) {

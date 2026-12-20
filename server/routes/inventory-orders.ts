@@ -5,13 +5,13 @@ import { ApiError } from "../utils/api-error";
 import { authenticatedUserId } from "../utils/auth-context";
 import { asyncHandler } from "../utils/async-handler";
 
-type RecommendationStatus = "DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "RECEIVED";
+type PurchaseOrderStatus = "DRAFT" | "PENDING_APPROVAL" | "APPROVED" | "REJECTED" | "RECEIVED";
 
 interface InventoryOrderRow extends RowDataPacket {
   id: number;
   orderNumber: string;
   orderDate: string;
-  status: RecommendationStatus;
+  status: PurchaseOrderStatus;
   note: string | null;
   createdByName: string;
   itemCount: number;
@@ -24,7 +24,7 @@ interface InventoryOrderDetailRow extends RowDataPacket {
   id: number;
   orderNumber: string;
   orderDate: string;
-  status: RecommendationStatus;
+  status: PurchaseOrderStatus;
   note: string | null;
   createdByName: string;
   goodsReceiptId: number | null;
@@ -64,13 +64,13 @@ interface ReceivableItemRow extends RowDataPacket {
   productName: string;
 }
 
-const statuses: readonly RecommendationStatus[] = ["DRAFT", "PENDING_APPROVAL", "APPROVED", "REJECTED", "RECEIVED"];
+const statuses: readonly PurchaseOrderStatus[] = ["DRAFT", "PENDING_APPROVAL", "APPROVED", "REJECTED", "RECEIVED"];
 
 export const inventoryOrdersRouter = Router();
 
 function normalizeStatus(value: unknown) {
   if (typeof value !== "string" || value.trim() === "") return "";
-  const status = value.trim().toUpperCase() as RecommendationStatus;
+  const status = value.trim().toUpperCase() as PurchaseOrderStatus;
   if (!statuses.includes(status)) throw new ApiError(400, "สถานะคำสั่งซื้อไม่ถูกต้อง");
   return status;
 }
@@ -125,7 +125,7 @@ function optionalNote(value: unknown) {
 }
 
 function orderNumberSql(alias = "r") {
-  return `CONCAT('PO-', DATE_FORMAT(${alias}.recommendation_date, '%y%m%d'), '-', LPAD(${alias}.recommendation_id, 4, '0'))`;
+  return `CONCAT('PO-', DATE_FORMAT(${alias}.purchase_order_date, '%y%m%d'), '-', LPAD(${alias}.purchase_order_id, 4, '0'))`;
 }
 
 inventoryOrdersRouter.get("/", asyncHandler(async (request, response) => {
@@ -144,14 +144,14 @@ inventoryOrdersRouter.get("/", asyncHandler(async (request, response) => {
   }
   if (search) {
     conditions.push(`(
-      CAST(r.recommendation_id AS CHAR) LIKE ?
+      CAST(r.purchase_order_id AS CHAR) LIKE ?
       OR r.note LIKE ?
       OR u.full_name LIKE ?
       OR EXISTS (
         SELECT 1
-        FROM order_recommendation_items search_item
+        FROM purchase_order_items search_item
         INNER JOIN products search_product ON search_product.product_id = search_item.product_id
-        WHERE search_item.recommendation_id = r.recommendation_id
+        WHERE search_item.purchase_order_id = r.purchase_order_id
           AND (search_product.product_name LIKE ? OR search_product.sku LIKE ?)
       )
     )`);
@@ -162,24 +162,24 @@ inventoryOrdersRouter.get("/", asyncHandler(async (request, response) => {
   const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
   const [orders] = await pool.query<InventoryOrderRow[]>(`
     SELECT
-      r.recommendation_id AS id,
+      r.purchase_order_id AS id,
       ${orderNumberSql()} AS orderNumber,
-      DATE_FORMAT(r.recommendation_date, '%Y-%m-%d') AS orderDate,
+      DATE_FORMAT(r.purchase_order_date, '%Y-%m-%d') AS orderDate,
       r.status,
       r.note,
       u.full_name AS createdByName,
-      COUNT(ri.recommendation_item_id) AS itemCount,
-      COALESCE(SUM(COALESCE(ri.approved_quantity_base, ri.suggested_quantity_base)), 0) AS totalQuantity,
-      COALESCE(SUM(ri.suggested_quantity_base), 0) AS suggestedQuantity,
+      COUNT(ri.purchase_order_item_id) AS itemCount,
+      COALESCE(SUM(COALESCE(ri.approved_quantity_base, ri.ordered_quantity_base)), 0) AS totalQuantity,
+      COALESCE(SUM(ri.ordered_quantity_base), 0) AS suggestedQuantity,
       GROUP_CONCAT(DISTINCT COALESCE(s.supplier_name, 'ผู้จำหน่ายทั่วไป') ORDER BY s.supplier_name SEPARATOR ', ') AS supplierNames
-    FROM order_recommendations r
+    FROM purchase_orders r
     INNER JOIN users u ON u.user_id = r.created_by
-    LEFT JOIN order_recommendation_items ri ON ri.recommendation_id = r.recommendation_id
+    LEFT JOIN purchase_order_items ri ON ri.purchase_order_id = r.purchase_order_id
     LEFT JOIN products p ON p.product_id = ri.product_id
     LEFT JOIN suppliers s ON s.supplier_id = p.supplier_id
     ${where}
-    GROUP BY r.recommendation_id, r.recommendation_date, r.status, r.note, u.full_name
-    ORDER BY r.recommendation_date DESC, r.recommendation_id DESC
+    GROUP BY r.purchase_order_id, r.purchase_order_date, r.status, r.note, u.full_name
+    ORDER BY r.purchase_order_date DESC, r.purchase_order_id DESC
     LIMIT ? OFFSET ?
   `, [...values, limit, offset]);
 
@@ -200,12 +200,12 @@ inventoryOrdersRouter.get("/", asyncHandler(async (request, response) => {
       COALESCE(SUM(status = 'REJECTED'), 0) AS rejectedCount,
       COALESCE(SUM(status = 'RECEIVED'), 0) AS receivedCount,
       COALESCE((
-        SELECT SUM(COALESCE(ri.approved_quantity_base, ri.suggested_quantity_base))
-        FROM order_recommendation_items ri
-        INNER JOIN order_recommendations summary_order ON summary_order.recommendation_id = ri.recommendation_id
+        SELECT SUM(COALESCE(ri.approved_quantity_base, ri.ordered_quantity_base))
+        FROM purchase_order_items ri
+        INNER JOIN purchase_orders summary_order ON summary_order.purchase_order_id = ri.purchase_order_id
         WHERE summary_order.status IN ('DRAFT', 'PENDING_APPROVAL')
       ), 0) AS totalQuantity
-    FROM order_recommendations
+    FROM purchase_orders
   `);
 
   response.json({ success: true, data: { items: orders, summary: summaryRows[0] } });
@@ -217,9 +217,9 @@ inventoryOrdersRouter.get("/:id", asyncHandler(async (request, response) => {
 
   const [orders] = await pool.query<InventoryOrderDetailRow[]>(`
     SELECT
-      r.recommendation_id AS id,
+      r.purchase_order_id AS id,
       ${orderNumberSql()} AS orderNumber,
-      DATE_FORMAT(r.recommendation_date, '%Y-%m-%d') AS orderDate,
+      DATE_FORMAT(r.purchase_order_date, '%Y-%m-%d') AS orderDate,
       r.status,
       r.note,
       u.full_name AS createdByName,
@@ -227,11 +227,11 @@ inventoryOrdersRouter.get("/:id", asyncHandler(async (request, response) => {
       gr.receipt_no AS receiptNo,
       DATE_FORMAT(gr.received_at, '%Y-%m-%dT%H:%i:%s') AS receivedAt,
       receiver.full_name AS receivedByName
-    FROM order_recommendations r
+    FROM purchase_orders r
     INNER JOIN users u ON u.user_id = r.created_by
     LEFT JOIN goods_receipts gr ON gr.receipt_id = r.goods_receipt_id
     LEFT JOIN users receiver ON receiver.user_id = gr.received_by
-    WHERE r.recommendation_id = ?
+    WHERE r.purchase_order_id = ?
     LIMIT 1
   `, [id]);
   const order = orders[0];
@@ -239,7 +239,7 @@ inventoryOrdersRouter.get("/:id", asyncHandler(async (request, response) => {
 
   const [items] = await pool.query<InventoryOrderItemRow[]>(`
     SELECT
-      ri.recommendation_item_id AS id,
+      ri.purchase_order_item_id AS id,
       p.product_id AS productId,
       p.sku,
       p.product_name AS productName,
@@ -251,7 +251,7 @@ inventoryOrdersRouter.get("/:id", asyncHandler(async (request, response) => {
       COALESCE(default_unit.selling_price, 0) AS sellingPrice,
       COALESCE(stock.stockQuantity, 0) AS currentStock,
       p.reorder_point AS reorderPoint,
-      ri.suggested_quantity_base AS suggestedQuantity,
+      ri.ordered_quantity_base AS suggestedQuantity,
       ri.approved_quantity_base AS approvedQuantity,
       ri.historical_sales_qty_base AS historicalSalesQuantity,
       gri.quantity_base AS receivedQuantity,
@@ -259,8 +259,8 @@ inventoryOrdersRouter.get("/:id", asyncHandler(async (request, response) => {
       pb.lot_no AS lotNo,
       DATE_FORMAT(pb.received_date, '%Y-%m-%d') AS batchReceivedDate,
       DATE_FORMAT(pb.expiry_date, '%Y-%m-%d') AS expiryDate
-    FROM order_recommendation_items ri
-    INNER JOIN order_recommendations recommendation ON recommendation.recommendation_id = ri.recommendation_id
+    FROM purchase_order_items ri
+    INNER JOIN purchase_orders purchase_order ON purchase_order.purchase_order_id = ri.purchase_order_id
     INNER JOIN products p ON p.product_id = ri.product_id
     LEFT JOIN product_units default_unit
       ON default_unit.product_unit_id = (
@@ -273,7 +273,7 @@ inventoryOrdersRouter.get("/:id", asyncHandler(async (request, response) => {
     INNER JOIN categories c ON c.category_id = p.category_id
     LEFT JOIN suppliers s ON s.supplier_id = p.supplier_id
     LEFT JOIN goods_receipt_items gri
-      ON gri.receipt_id = recommendation.goods_receipt_id
+      ON gri.receipt_id = purchase_order.goods_receipt_id
       AND gri.product_id = ri.product_id
     LEFT JOIN product_batches pb ON pb.receipt_item_id = gri.receipt_item_id
     LEFT JOIN (
@@ -282,8 +282,8 @@ inventoryOrdersRouter.get("/:id", asyncHandler(async (request, response) => {
       WHERE status IN ('ACTIVE', 'NEAR_EXPIRY')
       GROUP BY product_id
     ) stock ON stock.product_id = p.product_id
-    WHERE ri.recommendation_id = ?
-    ORDER BY ri.recommendation_item_id ASC
+    WHERE ri.purchase_order_id = ?
+    ORDER BY ri.purchase_order_item_id ASC
   `, [id]);
 
   response.json({ success: true, data: { ...order, items } });
@@ -325,13 +325,13 @@ inventoryOrdersRouter.post("/:id/receive", asyncHandler(async (request, response
   try {
     await connection.beginTransaction();
     const [orders] = await connection.query<Array<RowDataPacket & {
-      status: RecommendationStatus;
+      status: PurchaseOrderStatus;
       goodsReceiptId: number | null;
       orderNumber: string;
     }>>(`
       SELECT status, goods_receipt_id AS goodsReceiptId, ${orderNumberSql()} AS orderNumber
-      FROM order_recommendations r
-      WHERE recommendation_id = ?
+      FROM purchase_orders r
+      WHERE purchase_order_id = ?
       LIMIT 1
       FOR UPDATE
     `, [id]);
@@ -351,12 +351,12 @@ inventoryOrdersRouter.post("/:id/receive", asyncHandler(async (request, response
 
     const [items] = await connection.query<ReceivableItemRow[]>(`
       SELECT
-        ri.recommendation_item_id AS id,
+        ri.purchase_order_item_id AS id,
         p.product_id AS productId,
         default_unit.product_unit_id AS productUnitId,
         p.supplier_id AS supplierId,
         p.product_name AS productName
-      FROM order_recommendation_items ri
+      FROM purchase_order_items ri
       INNER JOIN products p ON p.product_id = ri.product_id AND p.is_active = 1
       INNER JOIN product_units default_unit
         ON default_unit.product_unit_id = (
@@ -366,8 +366,8 @@ inventoryOrdersRouter.post("/:id/receive", asyncHandler(async (request, response
           ORDER BY pu.is_default DESC, pu.product_unit_id ASC
           LIMIT 1
         )
-      WHERE ri.recommendation_id = ?
-      ORDER BY ri.recommendation_item_id
+      WHERE ri.purchase_order_id = ?
+      ORDER BY ri.purchase_order_item_id
       FOR UPDATE
     `, [id]);
     if (!items.length || items.length !== receivedItems.size || items.some((item) => !receivedItems.has(item.id))) {
@@ -448,9 +448,9 @@ inventoryOrdersRouter.post("/:id/receive", asyncHandler(async (request, response
     }
 
     await connection.execute(`
-      UPDATE order_recommendations
+      UPDATE purchase_orders
       SET status = 'RECEIVED', goods_receipt_id = ?
-      WHERE recommendation_id = ?
+      WHERE purchase_order_id = ?
     `, [receipt.insertId, id]);
     await connection.commit();
     response.status(201).json({
@@ -513,19 +513,19 @@ inventoryOrdersRouter.post("/", asyncHandler(async (request, response) => {
       groupedProductIds.set(groupKey, group);
     }
 
-    const recommendationIds: number[] = [];
+    const orderIds: number[] = [];
     for (const groupedIds of groupedProductIds.values()) {
       const [result] = await connection.execute<ResultSetHeader>(`
-        INSERT INTO order_recommendations (created_by, recommendation_date, status, note)
+        INSERT INTO purchase_orders (created_by, purchase_order_date, status, note)
         VALUES (?, CURDATE(), 'DRAFT', ?)
       `, [createdBy, note]);
-      recommendationIds.push(result.insertId);
+      orderIds.push(result.insertId);
       for (const productId of groupedIds) {
         const quantity = quantities.get(productId);
         if (quantity === undefined) throw new ApiError(400, "ไม่พบจำนวนสินค้าที่ต้องการสั่ง");
         await connection.execute(`
-          INSERT INTO order_recommendation_items (
-            recommendation_id, product_id, suggested_quantity_base,
+          INSERT INTO purchase_order_items (
+            purchase_order_id, product_id, ordered_quantity_base,
             approved_quantity_base, historical_sales_qty_base
           )
           VALUES (?, ?, ?, NULL, 0)
@@ -534,7 +534,7 @@ inventoryOrdersRouter.post("/", asyncHandler(async (request, response) => {
     }
 
     await connection.commit();
-    response.status(201).json({ success: true, data: { id: recommendationIds.length === 1 ? recommendationIds[0] : null, ids: recommendationIds, count: recommendationIds.length } });
+    response.status(201).json({ success: true, data: { id: orderIds.length === 1 ? orderIds[0] : null, ids: orderIds, count: orderIds.length } });
   } catch (error) {
     await connection.rollback();
     throw error;
@@ -555,10 +555,10 @@ inventoryOrdersRouter.patch("/:id", asyncHandler(async (request, response) => {
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
-    const [orders] = await connection.query<Array<RowDataPacket & { id: number; status: RecommendationStatus }>>(`
-      SELECT recommendation_id AS id, status
-      FROM order_recommendations
-      WHERE recommendation_id = ?
+    const [orders] = await connection.query<Array<RowDataPacket & { id: number; status: PurchaseOrderStatus }>>(`
+      SELECT purchase_order_id AS id, status
+      FROM purchase_orders
+      WHERE purchase_order_id = ?
       LIMIT 1
       FOR UPDATE
     `, [id]);
@@ -567,7 +567,7 @@ inventoryOrdersRouter.patch("/:id", asyncHandler(async (request, response) => {
 
     if (requestedStatus) {
       if (requestedStatus === "RECEIVED") throw new ApiError(400, "กรุณารับสินค้าเข้าสต็อกผ่านขั้นตอนตรวจรับสินค้า");
-      const allowedTransitions: Record<RecommendationStatus, RecommendationStatus[]> = {
+      const allowedTransitions: Record<PurchaseOrderStatus, PurchaseOrderStatus[]> = {
         DRAFT: ["PENDING_APPROVAL"],
         PENDING_APPROVAL: ["APPROVED", "REJECTED"],
         APPROVED: [],
@@ -577,17 +577,17 @@ inventoryOrdersRouter.patch("/:id", asyncHandler(async (request, response) => {
       if (!allowedTransitions[order.status].includes(requestedStatus)) {
         throw new ApiError(409, "ไม่สามารถเปลี่ยนสถานะ PO ตามลำดับขั้นตอนนี้ได้");
       }
-      await connection.execute(`UPDATE order_recommendations SET status = ? WHERE recommendation_id = ?`, [requestedStatus, id]);
+      await connection.execute(`UPDATE purchase_orders SET status = ? WHERE purchase_order_id = ?`, [requestedStatus, id]);
       if (requestedStatus === "APPROVED") {
         await connection.execute(`
-          UPDATE order_recommendation_items
-          SET approved_quantity_base = suggested_quantity_base
-          WHERE recommendation_id = ?
+          UPDATE purchase_order_items
+          SET approved_quantity_base = ordered_quantity_base
+          WHERE purchase_order_id = ?
         `, [id]);
       }
     }
     if (noteProvided) {
-      await connection.execute(`UPDATE order_recommendations SET note = ? WHERE recommendation_id = ?`, [note, id]);
+      await connection.execute(`UPDATE purchase_orders SET note = ? WHERE purchase_order_id = ?`, [note, id]);
     }
 
     await connection.commit();

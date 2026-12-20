@@ -37,7 +37,15 @@ interface CustomerProductRow extends RowDataPacket {
   lastPurchasedAt: Date | string;
 }
 
+interface SalesWindowRow extends RowDataPacket {
+  salesWindowStart: string;
+  salesWindowEnd: string;
+}
+
 export const recommendationsRouter = Router();
+
+const currentWeekStartSql = "DATE_SUB(CURDATE(), INTERVAL WEEKDAY(CURDATE()) DAY)";
+const previousWeekStartSql = `DATE_SUB(${currentWeekStartSql}, INTERVAL 7 DAY)`;
 
 function boundedInteger(value: unknown, fallback: number, minimum: number, maximum: number) {
   const parsed = Number(value ?? fallback);
@@ -58,6 +66,14 @@ recommendationsRouter.get("/", asyncHandler(async (request, response) => {
   const productLimit = boundedInteger(request.query.productLimit, 50, 1, 200);
   const customerLimit = boundedInteger(request.query.customerLimit, 100, 1, 500);
 
+  const [salesWindowRows] = await pool.query<SalesWindowRow[]>(`
+    SELECT
+      DATE_FORMAT(${previousWeekStartSql}, '%Y-%m-%d') AS salesWindowStart,
+      DATE_FORMAT(DATE_SUB(${currentWeekStartSql}, INTERVAL 1 DAY), '%Y-%m-%d') AS salesWindowEnd
+  `);
+  const salesWindow = salesWindowRows[0];
+  if (!salesWindow) throw new ApiError(500, "ไม่สามารถคำนวณช่วงสัปดาห์ก่อนหน้าได้");
+
   const [salesRows] = await pool.query<SalesRecommendationRow[]>(`
     SELECT
       p.product_id AS productId,
@@ -77,7 +93,8 @@ recommendationsRouter.get("/", asyncHandler(async (request, response) => {
     LEFT JOIN sale_items si ON si.product_unit_id = pu.product_unit_id
     LEFT JOIN sales s ON s.sale_id = si.sale_id
       AND s.sale_status <> 'CANCELLED'
-      AND s.sold_at >= DATE_SUB(CURDATE(), INTERVAL 6 DAY)
+      AND s.sold_at >= ${previousWeekStartSql}
+      AND s.sold_at < ${currentWeekStartSql}
     LEFT JOIN (
       SELECT product_id, SUM(quantity_remaining_base) AS stockQuantity
       FROM product_batches
@@ -183,11 +200,74 @@ recommendationsRouter.get("/", asyncHandler(async (request, response) => {
     })),
   }));
 
+  const generatedAt = new Date();
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    await connection.execute(`
+      DELETE FROM sales_purchase_recommendations
+      WHERE sales_window_start = ? AND sales_window_end = ?
+    `, [salesWindow.salesWindowStart, salesWindow.salesWindowEnd]);
+    for (const recommendation of sales) {
+      await connection.execute(`
+        INSERT INTO sales_purchase_recommendations (
+          product_id, sales_window_start, sales_window_end,
+          sales_quantity_base, sales_revenue, stock_quantity_base,
+          reorder_point_base, target_stock_base, suggested_quantity_base, generated_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `, [
+        recommendation.productId,
+        salesWindow.salesWindowStart,
+        salesWindow.salesWindowEnd,
+        recommendation.weeklySalesQuantity,
+        recommendation.weeklyRevenue,
+        recommendation.currentStock,
+        recommendation.reorderPoint,
+        recommendation.targetStock,
+        recommendation.suggestedQuantity,
+        generatedAt,
+      ]);
+    }
+
+    await connection.execute(
+      "DELETE FROM inactive_customer_recommendations WHERE inactivity_days = ?",
+      [inactivityDays],
+    );
+    for (const recommendation of customers) {
+      if (!recommendation.lastPurchaseAt) continue;
+      await connection.execute(`
+        INSERT INTO inactive_customer_recommendations (
+          customer_id, inactivity_days, order_count, total_spent,
+          last_purchase_at, days_since_last_purchase, generated_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `, [
+        recommendation.customerId,
+        inactivityDays,
+        recommendation.orderCount,
+        recommendation.totalSpent,
+        new Date(recommendation.lastPurchaseAt),
+        recommendation.daysSinceLastPurchase,
+        generatedAt,
+      ]);
+    }
+    await connection.commit();
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+
   response.json({
     success: true,
     data: {
-      generatedAt: new Date().toISOString(),
+      generatedAt: generatedAt.toISOString(),
       salesWindowDays: 7,
+      salesWindowStart: salesWindow.salesWindowStart,
+      salesWindowEnd: salesWindow.salesWindowEnd,
+      salesWindowType: "PREVIOUS_CALENDAR_WEEK",
       inactivityDays,
       sales,
       customers,

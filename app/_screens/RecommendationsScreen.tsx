@@ -46,6 +46,9 @@ type CustomerRecommendation = {
 type RecommendationData = {
   generatedAt: string;
   salesWindowDays: number;
+  salesWindowStart: string;
+  salesWindowEnd: string;
+  salesWindowType: "PREVIOUS_CALENDAR_WEEK";
   inactivityDays: number;
   sales: SalesRecommendation[];
   customers: CustomerRecommendation[];
@@ -129,6 +132,9 @@ export default function RecommendationsScreen() {
 
   const sales = recommendations?.sales ?? [];
   const customers = recommendations?.customers ?? [];
+  const salesWindowText = recommendations
+    ? `${dateText(recommendations.salesWindowStart)} – ${dateText(recommendations.salesWindowEnd)}`
+    : "กำลังโหลด";
   const heldOrderItems = Object.entries(heldOrderQuantities)
     .map(([productId, quantity]) => ({ productId: Number(productId), quantity: Number(quantity) }))
     .filter((item) => Number.isInteger(item.productId) && item.productId > 0 && item.quantity > 0);
@@ -162,7 +168,7 @@ export default function RecommendationsScreen() {
     if (!recommendations) return;
     const rows = tab === "sales"
       ? [
-        ["สินค้า", "หมวดหมู่", "Supplier", "ยอดขาย 7 วัน", "สต็อกปัจจุบัน", "เป้าสต็อก", "แนะนำเติม"],
+        ["สินค้า", "หมวดหมู่", "Supplier", "ยอดขายสัปดาห์ก่อน", "สต็อกปัจจุบัน", "เป้าสต็อก", "แนะนำเติม"],
         ...recommendations.sales.map((item) => [item.productName, item.categoryName, item.supplierName ?? "ผู้จำหน่ายทั่วไป", item.weeklySalesQuantity, item.currentStock, item.targetStock, item.suggestedQuantity]),
       ]
       : [
@@ -173,7 +179,7 @@ export default function RecommendationsScreen() {
     const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = tab === "sales" ? "weekly-stock-recommendations.csv" : "customer-recommendations.csv";
+    link.download = tab === "sales" ? "previous-week-stock-recommendations.csv" : "customer-recommendations.csv";
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -181,9 +187,9 @@ export default function RecommendationsScreen() {
   return <AdminShell active="recommendations">
     <PageTitle
       title="ระบบแนะนำการสั่งซื้อ"
-      subtitle={`ยอดขายย้อนหลัง ${recommendations?.salesWindowDays ?? 7} วัน • อัปเดต ${recommendations ? dateText(recommendations.generatedAt) : "กำลังโหลด"}`}
+      subtitle={`อ้างอิงยอดขายสัปดาห์ก่อน ${salesWindowText} • อัปเดต ${recommendations ? dateText(recommendations.generatedAt) : "กำลังโหลด"}`}
     />
-    {loading && <div className="api-message">กำลังคำนวณคำแนะนำจากประวัติการขาย...</div>}
+    {loading && <div className="api-message">กำลังคำนวณคำแนะนำจากยอดขายของสัปดาห์ก่อน...</div>}
     {error && <div className="api-message error">{error}</div>}
     <section className="data-card rec-card">
       <div className="tabs">
@@ -191,7 +197,7 @@ export default function RecommendationsScreen() {
         <button className={tab === "customers" ? "selected" : ""} onClick={() => setTab("customers")} type="button">แนะนำตามลูกค้าที่หายไป</button>
       </div>
       <div className="recommendation-tools">
-        {tab === "sales" ? <span className="recommendation-rule">จัดอันดับจากจำนวนสินค้าที่ขายได้มากที่สุดในช่วง 7 วันล่าสุด และคำนวณยอดเติมให้พอขาย 7 วันถัดไป + จุดสั่งซื้อ</span> : <>
+        {tab === "sales" ? <span className="recommendation-rule">ใช้ยอดขายรอบวันจันทร์–อาทิตย์ของสัปดาห์ก่อน โดยคำนวณเป้าสต็อกสำหรับสัปดาห์นี้จากยอดขายสัปดาห์ก่อน + จุดสั่งซื้อ</span> : <>
           <label className="recommendation-filter">แสดงลูกค้าที่ไม่ซื้อซ้ำ
             <select value={inactivityDays} onChange={(event) => setInactivityDays(Number(event.target.value))}>
               <option value={2}>ตั้งแต่ 2 วัน</option>
@@ -209,7 +215,7 @@ export default function RecommendationsScreen() {
         <button className="recommendation-clear-button" onClick={() => setHeldOrderQuantities({})} type="button">ล้างรายการพัก</button>
         <Link className="recommendation-confirm-button" href="/inventory-order-create">ตรวจสอบและสร้างใบสั่งซื้อ</Link>
       </div>}
-      {tab === "sales" ? <div className="table-wrap"><table><thead><tr>{["สินค้า", "หมวดหมู่", "Supplier", "ขายได้ใน 7 วัน", "สต็อกคงเหลือ", "เป้าสต็อก", "ปริมาณที่แนะนำ", "สั่งซื้อ"].map((title) => <th key={title}>{title}</th>)}</tr></thead><tbody>
+      {tab === "sales" ? <div className="table-wrap"><table><thead><tr>{["สินค้า", "หมวดหมู่", "Supplier", "ขายได้สัปดาห์ก่อน", "สต็อกคงเหลือ", "เป้าสต็อก", "ปริมาณที่แนะนำ", "สั่งซื้อ"].map((title) => <th key={title}>{title}</th>)}</tr></thead><tbody>
         {sales.map((item) => {
           const stockRatio = item.targetStock > 0 ? Math.min(100, item.currentStock / item.targetStock * 100) : 100;
           const isHeld = Number(heldOrderQuantities[item.productId] ?? 0) > 0;
@@ -224,7 +230,7 @@ export default function RecommendationsScreen() {
             <td><TableActionMenu label={`สั่งซื้อสินค้า ${item.productName}`}><button className="table-action-menu-item" disabled={item.suggestedQuantity <= 0} onClick={() => toggleHeldOrderItem(item)} role="menuitem" type="button">{isHeld ? <><Check size={15} /> นำออกจากรายการพัก</> : <><PackagePlus size={15} /> พักรายการสั่งซื้อ</>}</button></TableActionMenu></td>
           </tr>;
         })}
-        {!loading && sales.length === 0 && <tr><td className="empty-cell" colSpan={8}>ยังไม่มียอดขายในช่วง 7 วันล่าสุด หรือไม่มีสินค้าที่ถึงจุดสั่งซื้อ</td></tr>}
+        {!loading && sales.length === 0 && <tr><td className="empty-cell" colSpan={8}>ยังไม่มียอดขายในสัปดาห์ก่อน หรือไม่มีสินค้าที่ถึงจุดสั่งซื้อ</td></tr>}
       </tbody></table></div> : <div className="table-wrap"><table><thead><tr>{["ลูกค้า", "ซื้อครั้งล่าสุด", "หายไป", "สินค้าที่ลูกค้าเคยซื้อ", "เบอร์", "ทะเบียนรถ", "เตรียมสินค้า"].map((title) => <th key={title}>{title}</th>)}</tr></thead><tbody>
         {customers.map((customer) => {
           const isPrepared = preparedCustomerIds.includes(customer.customerId);
@@ -240,7 +246,7 @@ export default function RecommendationsScreen() {
         })}
         {!loading && customers.length === 0 && <tr><td className="empty-cell" colSpan={7}>ยังไม่มีลูกค้าที่ไม่ซื้อซ้ำตามจำนวนวันที่เลือก</td></tr>}
       </tbody></table></div>}
-      <div className="recommendation-pagination"><span>{tab === "sales" ? `พบสินค้า ${sales.length} รายการ` : `พบลูกค้าที่ควรติดตาม ${customers.length} ราย`}</span><span>{tab === "sales" ? "เป้าสต็อก = ยอดขาย 7 วัน + จุดสั่งซื้อ" : `เกณฑ์แจ้งเตือน: ไม่ซื้อซ้ำตั้งแต่ ${inactivityDays} วัน`}</span></div>
+      <div className="recommendation-pagination"><span>{tab === "sales" ? `พบสินค้า ${sales.length} รายการ` : `พบลูกค้าที่ควรติดตาม ${customers.length} ราย`}</span><span>{tab === "sales" ? `เป้าสต็อก = ยอดขายสัปดาห์ก่อน (${salesWindowText}) + จุดสั่งซื้อ` : `เกณฑ์แจ้งเตือน: ไม่ซื้อซ้ำตั้งแต่ ${inactivityDays} วัน`}</span></div>
     </section>
   </AdminShell>;
 }

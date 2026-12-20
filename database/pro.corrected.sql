@@ -109,6 +109,31 @@ ENGINE = InnoDB;
 
 
 -- -----------------------------------------------------
+-- Table `captain_kai_sod_db`.`supplier_order_schedules`
+-- -----------------------------------------------------
+CREATE TABLE IF NOT EXISTS `captain_kai_sod_db`.`supplier_order_schedules` (
+  `supplier_order_schedule_id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `supplier_id` INT UNSIGNED NOT NULL,
+  `order_date` DATE NOT NULL,
+  `recurrence_type` ENUM('ONCE', 'WEEKLY', 'INTERVAL') NOT NULL DEFAULT 'ONCE',
+  `recurrence_weekday` TINYINT UNSIGNED NULL DEFAULT NULL,
+  `recurrence_weekdays` VARCHAR(20) NULL DEFAULT NULL,
+  `recurrence_interval_days` SMALLINT UNSIGNED NULL DEFAULT NULL,
+  `end_date` DATE NULL DEFAULT NULL,
+  `note` VARCHAR(500) NULL DEFAULT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`supplier_order_schedule_id`),
+  UNIQUE INDEX `uq_supplier_order_schedules_supplier_date` (`supplier_id` ASC, `order_date` ASC) VISIBLE,
+  INDEX `idx_supplier_order_schedules_date` (`order_date` ASC) VISIBLE,
+  CONSTRAINT `fk_supplier_order_schedules_supplier`
+    FOREIGN KEY (`supplier_id`)
+    REFERENCES `captain_kai_sod_db`.`suppliers` (`supplier_id`)
+    ON DELETE CASCADE
+    ON UPDATE CASCADE)
+ENGINE = InnoDB;
+
+
+-- -----------------------------------------------------
 -- Table `captain_kai_sod_db`.`products`
 -- -----------------------------------------------------
 CREATE TABLE IF NOT EXISTS `captain_kai_sod_db`.`products` (
@@ -454,24 +479,26 @@ ENGINE = InnoDB;
 
 
 -- -----------------------------------------------------
--- Table `captain_kai_sod_db`.`order_recommendations`
+-- Table `captain_kai_sod_db`.`purchase_orders`
 -- -----------------------------------------------------
-CREATE TABLE IF NOT EXISTS `captain_kai_sod_db`.`order_recommendations` (
-  `recommendation_id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+CREATE TABLE IF NOT EXISTS `captain_kai_sod_db`.`purchase_orders` (
+  `purchase_order_id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
   `created_by` INT UNSIGNED NOT NULL,
-  `recommendation_date` DATE NOT NULL,
+  `purchase_order_date` DATE NOT NULL,
   `status` ENUM('DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'RECEIVED') NOT NULL DEFAULT 'DRAFT',
   `note` TEXT NULL DEFAULT NULL,
   `goods_receipt_id` INT UNSIGNED NULL DEFAULT NULL,
-  PRIMARY KEY (`recommendation_id`),
-  UNIQUE INDEX `uq_order_recommendations_receipt` (`goods_receipt_id` ASC) VISIBLE,
-  INDEX `fk_order_recommendations_user` (`created_by` ASC) VISIBLE,
-  CONSTRAINT `fk_order_recommendations_user`
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`purchase_order_id`),
+  UNIQUE INDEX `uq_purchase_orders_receipt` (`goods_receipt_id` ASC) VISIBLE,
+  INDEX `fk_purchase_orders_user` (`created_by` ASC) VISIBLE,
+  CONSTRAINT `fk_purchase_orders_user`
     FOREIGN KEY (`created_by`)
     REFERENCES `captain_kai_sod_db`.`users` (`user_id`)
     ON DELETE RESTRICT
     ON UPDATE CASCADE,
-  CONSTRAINT `fk_order_recommendations_receipt`
+  CONSTRAINT `fk_purchase_orders_receipt`
     FOREIGN KEY (`goods_receipt_id`)
     REFERENCES `captain_kai_sod_db`.`goods_receipts` (`receipt_id`)
     ON DELETE SET NULL
@@ -480,27 +507,78 @@ ENGINE = InnoDB;
 
 
 -- -----------------------------------------------------
--- Table `captain_kai_sod_db`.`order_recommendation_items`
+-- Table `captain_kai_sod_db`.`purchase_order_items`
 -- -----------------------------------------------------
-CREATE TABLE IF NOT EXISTS `captain_kai_sod_db`.`order_recommendation_items` (
-  `recommendation_item_id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `recommendation_id` INT UNSIGNED NOT NULL,
+CREATE TABLE IF NOT EXISTS `captain_kai_sod_db`.`purchase_order_items` (
+  `purchase_order_item_id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `purchase_order_id` INT UNSIGNED NOT NULL,
   `product_id` INT UNSIGNED NOT NULL,
-  `suggested_quantity_base` DECIMAL(14,3) NOT NULL,
+  `ordered_quantity_base` DECIMAL(14,3) NOT NULL,
   `approved_quantity_base` DECIMAL(14,3) NULL DEFAULT NULL,
   `historical_sales_qty_base` DECIMAL(14,3) NOT NULL DEFAULT 0,
-  PRIMARY KEY (`recommendation_item_id`),
-  INDEX `fk_recommendation_items_recommendation` (`recommendation_id` ASC) VISIBLE,
-  INDEX `fk_recommendation_items_product` (`product_id` ASC) VISIBLE,
-  CONSTRAINT `fk_recommendation_items_recommendation`
-    FOREIGN KEY (`recommendation_id`)
-    REFERENCES `captain_kai_sod_db`.`order_recommendations` (`recommendation_id`)
+  PRIMARY KEY (`purchase_order_item_id`),
+  UNIQUE INDEX `uq_purchase_order_items_product` (`purchase_order_id` ASC, `product_id` ASC) VISIBLE,
+  INDEX `fk_purchase_order_items_product` (`product_id` ASC) VISIBLE,
+  CONSTRAINT `fk_purchase_order_items_order`
+    FOREIGN KEY (`purchase_order_id`)
+    REFERENCES `captain_kai_sod_db`.`purchase_orders` (`purchase_order_id`)
     ON DELETE CASCADE
     ON UPDATE CASCADE,
-  CONSTRAINT `fk_recommendation_items_product`
+  CONSTRAINT `fk_purchase_order_items_product`
     FOREIGN KEY (`product_id`)
     REFERENCES `captain_kai_sod_db`.`products` (`product_id`)
     ON DELETE RESTRICT
+    ON UPDATE CASCADE)
+ENGINE = InnoDB;
+
+
+-- -----------------------------------------------------
+-- Table `captain_kai_sod_db`.`sales_purchase_recommendations`
+-- Purchase recommendations calculated from the previous week's sales.
+-- -----------------------------------------------------
+CREATE TABLE IF NOT EXISTS `captain_kai_sod_db`.`sales_purchase_recommendations` (
+  `sales_recommendation_id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `product_id` INT UNSIGNED NOT NULL,
+  `sales_window_start` DATE NOT NULL,
+  `sales_window_end` DATE NOT NULL,
+  `sales_quantity_base` DECIMAL(14,3) NOT NULL DEFAULT 0,
+  `sales_revenue` DECIMAL(12,2) NOT NULL DEFAULT 0,
+  `stock_quantity_base` DECIMAL(14,3) NOT NULL DEFAULT 0,
+  `reorder_point_base` DECIMAL(14,3) NOT NULL DEFAULT 0,
+  `target_stock_base` DECIMAL(14,3) NOT NULL DEFAULT 0,
+  `suggested_quantity_base` DECIMAL(14,3) NOT NULL DEFAULT 0,
+  `generated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`sales_recommendation_id`),
+  UNIQUE INDEX `uq_sales_purchase_recommendation_window` (`product_id` ASC, `sales_window_start` ASC, `sales_window_end` ASC) VISIBLE,
+  INDEX `idx_sales_purchase_recommendations_generated` (`generated_at` ASC) VISIBLE,
+  CONSTRAINT `fk_sales_purchase_recommendations_product`
+    FOREIGN KEY (`product_id`)
+    REFERENCES `captain_kai_sod_db`.`products` (`product_id`)
+    ON DELETE CASCADE
+    ON UPDATE CASCADE)
+ENGINE = InnoDB;
+
+
+-- -----------------------------------------------------
+-- Table `captain_kai_sod_db`.`inactive_customer_recommendations`
+-- Follow-up recommendations for customers who have stopped purchasing.
+-- -----------------------------------------------------
+CREATE TABLE IF NOT EXISTS `captain_kai_sod_db`.`inactive_customer_recommendations` (
+  `inactive_customer_recommendation_id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `customer_id` INT UNSIGNED NOT NULL,
+  `inactivity_days` INT UNSIGNED NOT NULL,
+  `order_count` INT UNSIGNED NOT NULL DEFAULT 0,
+  `total_spent` DECIMAL(12,2) NOT NULL DEFAULT 0,
+  `last_purchase_at` DATETIME NOT NULL,
+  `days_since_last_purchase` INT UNSIGNED NOT NULL,
+  `generated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`inactive_customer_recommendation_id`),
+  UNIQUE INDEX `uq_inactive_customer_recommendation_rule` (`customer_id` ASC, `inactivity_days` ASC) VISIBLE,
+  INDEX `idx_inactive_customer_recommendations_generated` (`generated_at` ASC) VISIBLE,
+  CONSTRAINT `fk_inactive_customer_recommendations_customer`
+    FOREIGN KEY (`customer_id`)
+    REFERENCES `captain_kai_sod_db`.`customers` (`customer_id`)
+    ON DELETE CASCADE
     ON UPDATE CASCADE)
 ENGINE = InnoDB;
 
