@@ -5,12 +5,14 @@ import { useEffect, useState } from "react";
 import AdminShell, { THEME_STORAGE_KEY } from "../_components/AdminShell";
 import { PageTitle } from "../_components/PageElements";
 import { defaultPaymentSettings, loadPaymentSettings, savePaymentSettings } from "../_lib/payment";
+import { defaultBusinessHours, loadBusinessHours, saveBusinessHours } from "../_lib/business-hours";
 
 export default function SettingsScreen() {
   const [darkMode, setDarkMode] = useState(false);
   const [promptPayEnabled, setPromptPayEnabled] = useState(defaultPaymentSettings.promptPayEnabled);
   const [promptPayId, setPromptPayId] = useState(defaultPaymentSettings.promptPayId);
   const [saved, setSaved] = useState(false);
+  const [businessHours, setBusinessHours] = useState(defaultBusinessHours);
 
   const [showBarcodeModal, setShowBarcodeModal] = useState(false);
   const [testResult, setTestResult] = useState("");
@@ -29,6 +31,7 @@ export default function SettingsScreen() {
     const settings = loadPaymentSettings();
     setPromptPayEnabled(settings.promptPayEnabled);
     setPromptPayId(settings.promptPayId);
+    setBusinessHours(loadBusinessHours());
     setDarkMode(window.localStorage.getItem(THEME_STORAGE_KEY) === "dark");
   }, []);
 
@@ -44,8 +47,15 @@ export default function SettingsScreen() {
       promptPayEnabled,
       promptPayId,
     });
+    saveBusinessHours(businessHours);
     setSaved(true);
     window.setTimeout(() => setSaved(false), 1800);
+  }
+
+  function updateBusinessHours(patch: Partial<typeof businessHours>) {
+    const nextHours = { ...businessHours, ...patch };
+    setBusinessHours(nextHours);
+    saveBusinessHours(nextHours);
   }
 
   function updatePromptPayStatus(enabled: boolean) {
@@ -75,13 +85,13 @@ export default function SettingsScreen() {
               เวลาเปิด-ปิด
               <div className="time-row">
                 <div className="time-group">
-                  <select defaultValue="08" className="select-input">
+                  <select value={businessHours.openHour} onChange={(event) => updateBusinessHours({ openHour: event.target.value })} className="select-input">
                     {Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0")).map((h) => (
                       <option key={h} value={h}>{h}</option>
                     ))}
                   </select>
                   <span className="time-separator">:</span>
-                  <select defaultValue="00" className="select-input">
+                  <select value={businessHours.openMinute} onChange={(event) => updateBusinessHours({ openMinute: event.target.value })} className="select-input">
                     {["00", "15", "30", "45"].map((m) => (
                       <option key={m} value={m}>{m}</option>
                     ))}
@@ -91,13 +101,13 @@ export default function SettingsScreen() {
                 <span className="time-text-to">ถึง</span>
 
                 <div className="time-group">
-                  <select defaultValue="22" className="select-input">
+                  <select value={businessHours.closeHour} onChange={(event) => updateBusinessHours({ closeHour: event.target.value })} className="select-input">
                     {Array.from({ length: 24 }, (_, i) => String(i).padStart(2, "0")).map((h) => (
                       <option key={h} value={h}>{h}</option>
                     ))}
                   </select>
                   <span className="time-separator">:</span>
-                  <select defaultValue="00" className="select-input">
+                  <select value={businessHours.closeMinute} onChange={(event) => updateBusinessHours({ closeMinute: event.target.value })} className="select-input">
                     {["00", "15", "30", "45"].map((m) => (
                       <option key={m} value={m}>{m}</option>
                     ))}

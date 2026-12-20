@@ -298,12 +298,12 @@ export default function StockScreen() {
         {loading ? (
           <div className="api-message">กำลังโหลดข้อมูลสต็อก...</div>
         ) : (
-          <div className="inventory-table inventory-table-single">
+          <div className="inventory-table inventory-table-single stock-list-table">
             <div className="table-wrap">
               <table>
                 <thead>
                   <tr>
-                    <th>สินค้า / SKU</th>
+                    <th>สินค้า</th>
                     <th>ผู้จำหน่าย</th>
                     <th style={{ textAlign: "right" }}>ราคาขาย</th>
                     <th style={{ textAlign: "center" }}>คงเหลือ</th>
@@ -322,7 +322,6 @@ export default function StockScreen() {
                       <tr key={item.id}>
                         <td>
                           <div className="stock-product-name">{item.name}</div>
-                          <div className="stock-product-sku">SKU: {item.sku || "-"}</div>
                         </td>
                         <td style={{ color: "#475569" }}>
                           {item.supplierName || "ไม่ระบุ"}

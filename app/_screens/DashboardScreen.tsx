@@ -5,6 +5,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { useEffect, useState } from "react";
 import AdminShell from "../_components/AdminShell";
 import { apiFetch, errorMessage } from "../_lib/api";
+import { BUSINESS_HOURS_CHANGED_EVENT, defaultBusinessHours, isBusinessHour, loadBusinessHours, type BusinessHours } from "../_lib/business-hours";
 
 type Period = "day" | "week" | "month" | "year";
 type SeriesRow = { label: string; total: number; orderCount?: number };
@@ -88,11 +89,12 @@ function BarChart({ rows, period, isYear, isDay }: { rows: SeriesRow[]; period: 
   return (
     <div className="sales-chart">
       <div className="chart-y-axis">
+        <span className="chart-axis-title-y">จำนวนเงิน</span>
         {ticks.map((tick, index) => (
           <span key={index}>{formatCompact(tick)}</span>
         ))}
       </div>
-      <div className="chart-plot">
+      <div className="chart-plot" style={{ gridTemplateColumns: `repeat(${displayRows.length}, minmax(0, 1fr))` }}>
         {ticks.slice(0, -1).map((_, index) => (
           <span
             className="chart-gridline"
@@ -107,37 +109,39 @@ function BarChart({ rows, period, isYear, isDay }: { rows: SeriesRow[]; period: 
           </div>
         ))}
       </div>
-      <div className={`chart-x-axis${isDay ? " chart-x-axis-daily" : ""}`}>
+      <div className={`chart-x-axis${isDay ? " chart-x-axis-daily" : ""}`} style={{ gridTemplateColumns: `repeat(${displayRows.length}, minmax(0, 1fr))` }}>
         {displayRows.map((row) => (
           <span className="db-bar-label" key={row.label}>{row.label}</span>
         ))}
+        <span className="chart-axis-title-x">วัน</span>
       </div>
     </div>
   );
 }
 
-function CompactBarChart({ rows }: { rows: SeriesRow[] }) {
+function CompactBarChart({ rows, businessHours }: { rows: SeriesRow[]; businessHours: BusinessHours }) {
   const rowsByHour = new Map(rows.map((row) => [row.label.slice(0, 2), row]));
   const hourlyRows = Array.from({ length: 24 }, (_, hour) => {
     const label = `${String(hour).padStart(2, "0")}:00`;
     return { label, orderCount: Number(rowsByHour.get(String(hour).padStart(2, "0"))?.orderCount) || 0 };
-  }).filter((row) => row.orderCount > 0);
+  }).filter((row) => isBusinessHour(Number(row.label.slice(0, 2)), businessHours));
   const maximumCount = Math.max(...hourlyRows.map((row) => row.orderCount), 0);
   const tickStep = Math.max(1, Math.ceil(maximumCount / 4));
   const axisMaximum = Math.max(tickStep * 4, Math.ceil(maximumCount / tickStep) * tickStep);
   const yTicks = Array.from({ length: axisMaximum / tickStep + 1 }, (_, index) => index * tickStep);
-  const plot = { left: 40, right: 896, top: 18, bottom: 230 };
+  const plot = { left: 64, right: 850, top: 32, bottom: 230 };
   const slotWidth = hourlyRows.length ? (plot.right - plot.left) / hourlyRows.length : plot.right - plot.left;
   const barWidth = Math.min(58, slotWidth * 0.72);
-  const fullCenterSpan = Math.max(0, plot.right - plot.left - barWidth);
-  const compactCenterSpan = Math.min(fullCenterSpan, Math.max(fullCenterSpan * 0.5, (hourlyRows.length - 1) * (barWidth + 8)));
+  const fullCenterSpan = Math.max(0, plot.right - plot.left - barWidth - 54);
+  const compactCenterSpan = Math.min(fullCenterSpan, Math.max(fullCenterSpan * 0.5, (hourlyRows.length - 1) * (barWidth + 14)));
   const xFor = (index: number) => hourlyRows.length === 1
     ? (plot.left + plot.right) / 2
-    : (plot.left + plot.right) / 2 - compactCenterSpan / 2 + barWidth / 2 + (index / (hourlyRows.length - 1)) * compactCenterSpan;
+    : plot.left + barWidth / 2 + (index / (hourlyRows.length - 1)) * compactCenterSpan;
   const yFor = (count: number) => plot.bottom - (count / axisMaximum) * (plot.bottom - plot.top);
   return (
     <div className="hourly-chart">
-      <svg className="hourly-scatter-svg" viewBox="0 0 900 280" role="img" aria-label="กราฟแท่งจำนวนบิลตามเวลา ตั้งแต่ 00:00 ถึง 23:00">
+      <svg className="hourly-scatter-svg" viewBox="0 0 900 300" role="img" aria-label={`กราฟแท่งจำนวนบิลตามเวลา ตั้งแต่ ${hourlyRows[0]?.label ?? "-"} ถึง ${hourlyRows[hourlyRows.length - 1]?.label ?? "-"}`}>
+        <text className="hourly-axis-title" x={plot.left - 8} y="4" textAnchor="middle">จำนวนบิล</text>
         {yTicks.map((tick) => {
           const y = yFor(tick);
           return <g key={tick}>
@@ -155,6 +159,7 @@ function CompactBarChart({ rows }: { rows: SeriesRow[] }) {
             <text className="hourly-x-tick" x={xFor(index)} y="264" textAnchor="middle">{row.label}</text>
           </g>;
         })}
+        <text className="hourly-axis-title" x="880" y="264" textAnchor="end">เวลา</text>
       </svg>
     </div>
   );
@@ -188,6 +193,18 @@ export default function DashboardScreen() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [businessHours, setBusinessHours] = useState(defaultBusinessHours);
+
+  useEffect(() => {
+    const syncBusinessHours = () => setBusinessHours(loadBusinessHours());
+    syncBusinessHours();
+    window.addEventListener(BUSINESS_HOURS_CHANGED_EVENT, syncBusinessHours);
+    window.addEventListener("storage", syncBusinessHours);
+    return () => {
+      window.removeEventListener(BUSINESS_HOURS_CHANGED_EVENT, syncBusinessHours);
+      window.removeEventListener("storage", syncBusinessHours);
+    };
+  }, []);
 
   useEffect(() => {
     setLoading(true);
@@ -225,13 +242,9 @@ export default function DashboardScreen() {
           <h1>แดชบอร์ด</h1>
           <p>สรุปข้อมูลภาพรวมประจำวันที่ {new Date().toLocaleDateString("th-TH", { dateStyle: "long" })}</p>
         </div>
-        <div className="periods">
-          {(Object.keys(periodLabels) as Period[]).map((item) => (
-            <button className={period === item ? "selected" : ""} onClick={() => setPeriod(item)} key={item}>
-              {periodLabels[item]}
-            </button>
-          ))}
-        </div>
+        <label className="periods"><span>ช่วงเวลา</span><select aria-label="เลือกช่วงเวลารายงาน" value={period} onChange={(event) => setPeriod(event.target.value as Period)}>
+          {(Object.keys(periodLabels) as Period[]).map((item) => <option value={item} key={item}>{periodLabels[item]}</option>)}
+        </select></label>
       </div>
 
       {loading && <div className="api-message">กำลังคำนวณข้อมูล Dashboard...</div>}
@@ -245,7 +258,7 @@ export default function DashboardScreen() {
 
       <div className="dashboard-grid">
         <Panel title="ผลการดำเนินยอดขาย" className="sales-panel">
-          <BarChart rows={data?.salesSeries ?? []} period={period} isYear={period === "year"} isDay={period === "day"} />
+          <BarChart rows={(data?.salesSeries ?? []).filter((row) => period !== "day" || isBusinessHour(Number(row.label.slice(0, 2)), businessHours))} period={period} isYear={period === "year"} isDay={period === "day"} />
         </Panel>
 
         <Panel title="สัดส่วนยอดขาย" className="share-panel">
@@ -272,7 +285,7 @@ export default function DashboardScreen() {
         </Panel>
 
         <Panel title="ความหนาแน่นรายชั่วโมง" action={<DensityLegend />} className="hour-panel">
-          {data?.hourlySeries?.length ? <CompactBarChart rows={data.hourlySeries} /> : <div className="api-message">ยังไม่มีข้อมูลรายชั่วโมง</div>}
+          {data ? <CompactBarChart rows={data.hourlySeries ?? []} businessHours={businessHours} /> : <div className="api-message">ยังไม่มีข้อมูลรายชั่วโมง</div>}
         </Panel>
 
         <Panel title="วิธีการชำระเงิน" className="payment-panel">

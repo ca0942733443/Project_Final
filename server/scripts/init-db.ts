@@ -74,6 +74,27 @@ async function initializeDatabase() {
     await connection.query(`USE \`${env.database.name}\``);
     await connection.query(schema);
 
+    if (!(await columnExists(connection, "product_batches", "selling_price"))) {
+      await connection.query("ALTER TABLE product_batches ADD COLUMN selling_price DECIMAL(12,2) NOT NULL DEFAULT 0 AFTER quantity_remaining_base");
+      await connection.query(`
+        UPDATE product_batches pb
+        INNER JOIN goods_receipt_items gri ON gri.receipt_item_id = pb.receipt_item_id
+        INNER JOIN products p ON p.product_id = pb.product_id
+        LEFT JOIN product_units pu ON pu.product_unit_id = (
+          SELECT pu2.product_unit_id FROM product_units pu2
+          WHERE pu2.product_id = p.product_id AND pu2.is_active = 1
+          ORDER BY pu2.is_default DESC, pu2.product_unit_id ASC LIMIT 1
+        )
+        SET pb.selling_price = COALESCE(pu.selling_price, 0)
+      `);
+    }
+    if (await indexExists(connection, "product_batches", "uq_product_batch")) {
+      await connection.query("ALTER TABLE product_batches DROP INDEX uq_product_batch");
+    }
+    if (!(await indexExists(connection, "product_batches", "idx_product_batch_lot"))) {
+      await connection.query("ALTER TABLE product_batches ADD INDEX idx_product_batch_lot (product_id, lot_no)");
+    }
+
     // The app stores subcategories in their own table. Remove the unused
     // self-referencing column only when it contains no hierarchy data.
     if (await columnExists(connection, "categories", "parent_id")) {
