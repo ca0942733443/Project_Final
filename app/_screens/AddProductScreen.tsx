@@ -199,11 +199,6 @@ function AddProductForm({ parentId, onBack }: AddProductScreenProps) {
       setError("กรุณากรอกบาร์โค้ดสินค้า");
       return;
     }
-    if (!price) {
-      setError("กรุณากรอกราคาขาย");
-      return;
-    }
-
     setSaving(true);
     setError("");
 
@@ -223,7 +218,7 @@ function AddProductForm({ parentId, onBack }: AddProductScreenProps) {
       description: description.trim() || null,
       ...(editId ? (imageChanged ? { imageData: imagePreview } : {}) : { imageData: imagePreview }),
       costPrice: costPrice ? Number(costPrice) : 0,
-      price: Number(price),
+      ...(price.trim() ? { price: Number(price) } : {}),
       unit: unit,
       stockQuantity: Number(stockQuantity || 0),
       lowStockThreshold: lowStockThreshold ? Number(lowStockThreshold) : 5,
