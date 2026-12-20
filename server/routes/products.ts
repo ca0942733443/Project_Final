@@ -63,6 +63,129 @@ type ProductInput = {
 
 export const productsRouter = Router();
 
+type BatchReference = { orderNumber?: unknown; productId?: unknown; lotNo?: unknown };
+
+async function findBatchByReference(connection: import("mysql2/promise").PoolConnection, reference: BatchReference) {
+  const orderNumber = typeof reference.orderNumber === "string" ? reference.orderNumber.trim() : "";
+  const productId = Number(reference.productId);
+  const lotNo = typeof reference.lotNo === "string" ? reference.lotNo.trim() : "";
+  if (!orderNumber || !Number.isInteger(productId) || productId <= 0 || !lotNo) {
+    throw new ApiError(400, "ข้อมูลอ้างอิงล็อตไม่ครบ กรุณาโหลดข้อมูลใหม่");
+  }
+  const [batches] = await connection.query<Array<RowDataPacket & { batchId: number; receiptItemId: number }>>(`
+    SELECT pb.batch_id AS batchId, pb.receipt_item_id AS receiptItemId
+    FROM order_recommendations r
+    INNER JOIN goods_receipts gr ON gr.receipt_id = r.goods_receipt_id
+    INNER JOIN goods_receipt_items gri ON gri.receipt_id = gr.receipt_id AND gri.product_id = ?
+    INNER JOIN product_batches pb ON pb.receipt_item_id = gri.receipt_item_id
+      AND pb.product_id = gri.product_id AND pb.lot_no = ?
+    WHERE CONCAT('PO-', DATE_FORMAT(r.recommendation_date, '%y%m%d'), '-', LPAD(r.recommendation_id, 4, '0')) = ?
+      AND r.status = 'RECEIVED'
+    LIMIT 1 FOR UPDATE
+  `, [productId, lotNo, orderNumber]);
+  if (!batches[0]) throw new ApiError(404, "ไม่พบล็อตที่ตรงกับเลข PO และสินค้า");
+  return batches[0];
+}
+
+productsRouter.patch("/batches/prices", asyncHandler(async (request, response) => {
+  const body = request.body as { items?: Array<{ batchId?: unknown; price?: unknown; costPrice?: unknown } & BatchReference> };
+  if (!Array.isArray(body.items) || body.items.length === 0) throw new ApiError(400, "ไม่พบรายการราคาที่ต้องบันทึก");
+  const prices = body.items.map((item) => {
+    const batchId = Number(item.batchId);
+    if ((!Number.isInteger(batchId) || batchId <= 0) && (!item.orderNumber || !item.productId || !item.lotNo)) {
+      throw new ApiError(400, "ข้อมูลล็อตไม่ครบสำหรับบันทึกราคา");
+    }
+    return {
+      batchId: Number.isInteger(batchId) && batchId > 0 ? batchId : null,
+      reference: item,
+      price: nonNegativeNumber(item.price, "ราคาขาย"),
+      costPrice: nonNegativeNumber(item.costPrice, "ต้นทุน"),
+    };
+  });
+  const references = prices.map(({ batchId, reference }) => batchId !== null
+    ? `batch:${batchId}`
+    : `ref:${String(reference.orderNumber)}:${String(reference.productId)}:${String(reference.lotNo)}`);
+  if (new Set(references).size !== prices.length) {
+    throw new ApiError(400, "มีล็อตซ้ำในรายการบันทึก");
+  }
+
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    for (const { batchId, reference, price, costPrice } of prices) {
+      let batch: { batchId: number; receiptItemId: number } | undefined;
+      if (batchId !== null) {
+        const [batches] = await connection.query<Array<RowDataPacket & { batchId: number; receiptItemId: number }>>(
+          "SELECT batch_id AS batchId, receipt_item_id AS receiptItemId FROM product_batches WHERE batch_id = ? FOR UPDATE",
+          [batchId],
+        );
+        batch = batches[0];
+      } else {
+        batch = await findBatchByReference(connection, reference);
+      }
+      if (!batch) throw new ApiError(404, `ไม่พบล็อตสินค้า ${batchId ?? "ที่ระบุ"}`);
+      await connection.execute("UPDATE product_batches SET selling_price = ? WHERE batch_id = ?", [price, batch.batchId]);
+      await connection.execute("UPDATE goods_receipt_items SET unit_cost = ? WHERE receipt_item_id = ?", [costPrice, batch.receiptItemId]);
+    }
+    await connection.commit();
+    response.json({ success: true, data: { savedCount: prices.length } });
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}));
+
+productsRouter.patch("/batches/:batchId/price", asyncHandler(async (request, response) => {
+  const batchId = Number(request.params.batchId);
+  if (!Number.isInteger(batchId) || batchId <= 0) throw new ApiError(400, "รหัสล็อตไม่ถูกต้อง");
+  const body = request.body as { price?: unknown; costPrice?: unknown } & BatchReference;
+  if (body.price === undefined && body.costPrice === undefined) throw new ApiError(400, "กรุณาระบุราคาที่ต้องการบันทึก");
+  const price = body.price === undefined ? null : nonNegativeNumber(body.price, "ราคาขาย");
+  const costPrice = body.costPrice === undefined ? null : nonNegativeNumber(body.costPrice, "ต้นทุน");
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [batches] = await connection.query<Array<RowDataPacket & { batchId: number; receiptItemId: number }>>(
+      "SELECT batch_id AS batchId, receipt_item_id AS receiptItemId FROM product_batches WHERE batch_id = ? FOR UPDATE",
+      [batchId],
+    );
+    const batch = batches[0];
+    if (!batch) throw new ApiError(404, "ไม่พบล็อตสินค้า");
+    if (price !== null) await connection.execute("UPDATE product_batches SET selling_price = ? WHERE batch_id = ?", [price, batch.batchId]);
+    if (costPrice !== null) await connection.execute("UPDATE goods_receipt_items SET unit_cost = ? WHERE receipt_item_id = ?", [costPrice, batch.receiptItemId]);
+    await connection.commit();
+    response.json({ success: true, data: { batchId, price, costPrice } });
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}));
+
+productsRouter.patch("/batches/price-by-reference", asyncHandler(async (request, response) => {
+  const body = request.body as { price?: unknown; costPrice?: unknown } & BatchReference;
+  if (body.price === undefined && body.costPrice === undefined) throw new ApiError(400, "กรุณาระบุราคาที่ต้องการบันทึก");
+  const price = body.price === undefined ? null : nonNegativeNumber(body.price, "ราคาขาย");
+  const costPrice = body.costPrice === undefined ? null : nonNegativeNumber(body.costPrice, "ต้นทุน");
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const batch = await findBatchByReference(connection, body);
+    if (price !== null) await connection.execute("UPDATE product_batches SET selling_price = ? WHERE batch_id = ?", [price, batch.batchId]);
+    if (costPrice !== null) await connection.execute("UPDATE goods_receipt_items SET unit_cost = ? WHERE receipt_item_id = ?", [costPrice, batch.receiptItemId]);
+    await connection.commit();
+    response.json({ success: true, data: { batchId: batch.batchId, price, costPrice } });
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally {
+    connection.release();
+  }
+}));
+
 function requiredText(value: unknown, fieldName: string) {
   if (typeof value !== "string" || value.trim() === "") {
     throw new ApiError(400, `กรุณาระบุ ${fieldName}`);

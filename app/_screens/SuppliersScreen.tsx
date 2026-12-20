@@ -222,7 +222,7 @@ function SupplierListScreen() {
         {loading && <div className="api-message">กำลังโหลดข้อมูลผู้จำหน่าย...</div>}
         {error && <div className="api-message error">{error}</div>}
 
-        <div className="inventory-table inventory-table-single">
+        <div className="inventory-table inventory-table-single sup-list-table">
           <div className="table-wrap">
             <table>
               <thead>
