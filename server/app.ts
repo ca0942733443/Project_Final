@@ -18,6 +18,7 @@ import { authRouter } from "./routes/auth";
 import { recommendationsRouter } from "./routes/recommendations";
 import { requireAuthentication } from "./middleware/auth";
 import { creditInvoicesRouter } from "./routes/credit-invoices";
+import { supplierOrderSchedulesRouter } from "./routes/supplier-order-schedules";
 
 export const app = express();
 
@@ -47,6 +48,7 @@ app.use("/api/inventory-orders", inventoryOrdersRouter);
 app.use("/api/products", productsRouter);
 app.use("/api/recommendations", recommendationsRouter);
 app.use("/api/suppliers", suppliersRouter);
+app.use("/api/supplier-order-schedules", supplierOrderSchedulesRouter);
 app.use("/api/orders", ordersRouter);
 
 app.use(notFoundHandler);

@@ -2,6 +2,7 @@
 
 import {
   Bell,
+  CalendarDays,
   ChevronDown,
   ClipboardList,
   Clock3,
@@ -39,6 +40,7 @@ export type AdminSection =
   | "inventory-orders"
   | "recommendations"
   | "customers"
+  | "calendar"
   | "employees"
   | "settings"
   | "history"
@@ -146,6 +148,7 @@ export default function AdminShell({
           <button className="menu-button" onClick={() => setMenuOpen(true)} aria-label="เปิดเมนู"><Menu /></button>
           <strong className="terminal">{terminalTitle}</strong>
           <label className="search"><Search size={15} /><input aria-label="ค้นหา" placeholder={active === "customers" ? "ค้นหารายชื่อลูกค้า..." : "ค้นหา..."} /></label>
+          <Link className={`icon-button ${active === "calendar" ? "header-active" : ""}`} aria-label="ปฏิทินวันหยุด" href="/calendar"><CalendarDays size={17} /></Link>
           <Link className={`icon-button notification-bell ${active === "notifications" ? "header-active" : ""}`} aria-label={`การแจ้งเตือน ${notificationCount} รายการ`} href="/notifications"><Bell size={17} />{notificationCount > 0 && <span className="notification-badge">{notificationCount > 99 ? "99+" : notificationCount}</span>}</Link>
           <Link className={`icon-button ${active === "history" ? "header-active" : ""}`} aria-label="ประวัติ" href="/history"><Clock3 size={17} /></Link>
           {profileButton}
