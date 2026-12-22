@@ -35,4 +35,8 @@ export const env = Object.freeze({
     apiSecret: (process.env.CLOUDINARY_API_SECRET ?? "").trim(),
     folder: (process.env.CLOUDINARY_FOLDER ?? "products").trim() || "products",
   },
+  line: {
+    channelSecret: (process.env.LINE_CHANNEL_SECRET ?? "").trim(),
+    channelAccessToken: (process.env.LINE_CHANNEL_ACCESS_TOKEN ?? "").trim(),
+  },
 });

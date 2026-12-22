@@ -60,6 +60,7 @@ async function initializeDatabase() {
   // The API uses the normalized schema exported from MySQL Workbench.
   // database/schema.sql is an older, incompatible schema kept for reference.
   const schema = await readFile(resolve(process.cwd(), "database/pro.corrected.sql"), "utf8");
+  const lineChatSchema = await readFile(resolve(process.cwd(), "database/line-chat.sql"), "utf8");
   const connection = await mysql.createConnection({
     host: env.database.host,
     port: env.database.port,
@@ -73,6 +74,19 @@ async function initializeDatabase() {
     await connection.query(`CREATE DATABASE IF NOT EXISTS \`${env.database.name}\` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`);
     await connection.query(`USE \`${env.database.name}\``);
     await connection.query(schema);
+    await connection.query(lineChatSchema);
+    if (!(await columnExists(connection, "chat_messages", "delivery_status"))) {
+      await connection.query("ALTER TABLE chat_messages ADD COLUMN delivery_status ENUM('PENDING', 'SENT', 'FAILED') NOT NULL DEFAULT 'PENDING' AFTER payload");
+    }
+    if (!(await columnExists(connection, "chat_messages", "delivery_error"))) {
+      await connection.query("ALTER TABLE chat_messages ADD COLUMN delivery_error VARCHAR(500) NULL AFTER delivery_status");
+    }
+    if (!(await columnExists(connection, "chat_messages", "line_sent_at"))) {
+      await connection.query("ALTER TABLE chat_messages ADD COLUMN line_sent_at DATETIME NULL AFTER delivery_error");
+    }
+    if (!(await indexExists(connection, "chat_messages", "uq_chat_messages_line_message"))) {
+      await connection.query("ALTER TABLE chat_messages ADD UNIQUE INDEX uq_chat_messages_line_message (line_message_id)");
+    }
 
     // The app stores subcategories in their own table. Remove the unused
     // self-referencing column only when it contains no hierarchy data.

@@ -21,6 +21,7 @@ import ProductManageScreen from "../_screens/ProductManageScreen";
 import AddProductScreen from "../_screens/AddProductScreen";
 import BestSellingScreen from "../_screens/BestSellingScreen";
 import CalendarScreen from "../_screens/CalendarScreen";
+import ChatInboxScreen from "../_screens/ChatInboxScreen";
 
 const routeScreens: Record<string, ComponentType> = {
   customers: CustomersScreen,
@@ -42,6 +43,7 @@ const routeScreens: Record<string, ComponentType> = {
   addproduct: AddProductScreen,
   "best-sellers": BestSellingScreen,
   calendar: CalendarScreen,
+  chats: ChatInboxScreen,
 };
 
 type ScreenRouteProps = {

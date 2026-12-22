@@ -19,6 +19,8 @@ import { recommendationsRouter } from "./routes/recommendations";
 import { requireAuthentication } from "./middleware/auth";
 import { creditInvoicesRouter } from "./routes/credit-invoices";
 import { supplierOrderSchedulesRouter } from "./routes/supplier-order-schedules";
+import { chatsRouter } from "./routes/chats";
+import { lineWebhookRouter } from "./routes/line-webhook";
 
 export const app = express();
 
@@ -33,6 +35,7 @@ app.use(cors({
     callback(new ApiError(403, "Origin นี้ไม่ได้รับอนุญาต"));
   },
 }));
+app.use("/webhooks/line", express.raw({ type: "application/json", limit: "2mb" }), lineWebhookRouter);
 app.use(express.json({ limit: "4mb" }));
 
 app.use("/api/health", healthRouter);
@@ -41,6 +44,7 @@ app.use("/api", requireAuthentication);
 app.use("/api/categories", categoriesRouter);
 app.use("/api/customers", customersRouter);
 app.use("/api/credit-invoices", creditInvoicesRouter);
+app.use("/api/chats", chatsRouter);
 app.use("/api/dashboard", dashboardRouter);
 app.use("/api/employees", employeesRouter);
 app.use("/api/inventory", inventoryRouter);
