@@ -7,7 +7,7 @@ Backend ใช้ Node.js, Express และ MySQL แยกจาก Next.js Fr
 1. ติดตั้งและเปิด MySQL 8 ขึ้นไป
 2. คัดลอก `.env.example` เป็น `.env` แล้วแก้ `DB_USER` และ `DB_PASSWORD`
 3. ตั้งค่า Cloudinary ใน `.env` ด้วย `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` และ `CLOUDINARY_FOLDER` เพื่อให้ระบบอัปโหลดรูปสินค้าไปเก็บบน Cloudinary
-4. สร้างฐานข้อมูลและตารางตาม schema ที่ export จาก MySQL Workbench (`products`, `product_units`, `product_batches`, `sales`, `sale_items`, `sale_payments`):
+4. สร้างฐานข้อมูลและตารางตาม schema ที่ export จาก MySQL Workbench (`products`, `product_units`, `product_batches`, `sales`, `sale_items`, `sale_payments`) รวมถึงตารางพื้นฐาน LINE Inbox (`line_contacts`, `chat_conversations`, `chat_messages`, `chat_assignments`):
 
    ```powershell
    npm.cmd run db:init
@@ -48,6 +48,13 @@ Backend ใช้ Node.js, Express และ MySQL แยกจาก Next.js Fr
 - `GET /api/orders` อ่านประวัติการขาย รองรับ `dateFrom`, `dateTo`, `paymentMethod` และ `limit`
 - `POST /api/orders` สร้างรายการขาย หักสต็อก และบันทึกการชำระเงินด้วย transaction
 - `GET /api/orders/:orderNumber` อ่านรายละเอียดรายการขาย
+- `GET /api/chats` อ่านรายการ LINE Inbox รองรับ `status`, `assignee=me|unassigned|<userId>`, `search` และ `limit`
+- `GET /api/chats/:id` อ่านห้องแชท พร้อมข้อความและประวัติการรับเคส
+- `POST /api/chats/:id/assign` รับหรือมอบหมายเคส (พนักงานรับได้เฉพาะตนเอง; owner มอบหมายให้ผู้อื่นได้)
+- `POST /api/chats/:id/close` และ `POST /api/chats/:id/reopen` เปลี่ยนสถานะห้องแชท
+- `POST /api/chats/:id/messages` บันทึกข้อความตอบของพนักงานเพื่อรอการเชื่อม LINE ใน Phase 5
+- `GET /api/chats/events` เปิด Server-Sent Events สำหรับให้หน้า Inbox รีเฟรชแบบ realtime (ต้องส่ง Bearer token)
+- `POST /webhooks/line` เป็น public LINE Messaging API webhook; ตรวจ `x-line-signature` กับ raw body ก่อนสร้าง/อัปเดตห้องแชทและข้อความ
 
 รูปสินค้าไม่เก็บเป็นไฟล์หรือข้อมูลไบนารีใน MySQL ตาราง `products` เก็บเฉพาะ `image_url` และ `image_public_id` เพื่อแสดงผลและลบรูปบน Cloudinary เมื่อเปลี่ยนรูป โดย `db:init` จะเพิ่มคอลัมน์เหล่านี้ให้ฐานข้อมูลเดิมอัตโนมัติ
 
@@ -65,6 +72,14 @@ Backend ใช้ Node.js, Express และ MySQL แยกจาก Next.js Fr
 ```
 
 Frontend ที่เชื่อม API แล้ว ได้แก่ Login, Dashboard, POS, คลังสินค้า, คำแนะนำการสั่งซื้อ, ประวัติการขาย, ลูกค้า, พนักงาน และการแจ้งเตือน หาก Backend หรือ MySQL ยังไม่ทำงาน หน้าเหล่านี้จะแสดงข้อความการเชื่อมต่อแทนข้อมูลจำลอง ส่วนหน้าตั้งค่ายังคงเก็บสถานะเฉพาะใน Frontend เพราะ ER ปัจจุบันไม่มีตารางการตั้งค่า
+
+## LINE Inbox database foundation
+
+`npm.cmd run db:init` จะรัน `database/line-chat.sql` ทุกครั้งอย่างปลอดภัยด้วย `CREATE TABLE IF NOT EXISTS` เพื่อเตรียมข้อมูลลูกค้า LINE ห้องแชท ข้อความ และประวัติการรับเคส ข้อมูลชุดนี้ยังไม่เชื่อม webhook หรือสร้างยอดขาย จึงไม่กระทบ POS และสต็อกเดิม
+
+## LINE OA webhook
+
+เพิ่ม `LINE_CHANNEL_SECRET` และ `LINE_CHANNEL_ACCESS_TOKEN` ใน `.env` แล้วกำหนด Webhook URL ใน LINE Developers Console เป็น `https://<public-domain>/webhooks/line` (ระหว่างพัฒนาใช้ HTTPS tunnel มายัง backend พอร์ต 4000) ระบบตรวจสอบ HMAC-SHA256 จาก raw request body ก่อนบันทึกข้อความเสมอ และตอบกลับ `200` สำหรับ webhook verification ที่มี `events: []`.
 
 หลังรัน `db:init` ระบบจะสร้าง role/หมวดหมู่เริ่มต้น และสามารถทดลองเข้าสู่ระบบด้วย `captain@gmail.com` / `captain123` ได้ ควรเปลี่ยนรหัสผ่านและค่า `AUTH_SECRET` ก่อนนำขึ้น production ทุก endpoint ยกเว้น health check และ login ต้องส่ง `Authorization: Bearer <token>`
 

@@ -9,6 +9,7 @@ import {
   Clock3,
   LayoutDashboard,
   Lightbulb,
+  MessageCircle,
   Menu,
   Search,
   Settings,
@@ -48,7 +49,8 @@ export type AdminSection =
   | "notifications"
   | "categories"
   | "productmanage"
-  | "addproduct";
+  | "addproduct"
+  | "chats";
 
 const navigation = [
   ["dashboard", "แดชบอร์ดสรุปรายได้", LayoutDashboard, "/"],
@@ -57,6 +59,7 @@ const navigation = [
   ["stock", "จัดการสต็อก", Warehouse, "/stock"],
   ["inventory-orders", "คำสั่งซื้อสินค้าคงคลัง", ClipboardList, "/inventory-orders"],
   ["recommendations", "ระบบแนะนำการสั่งซื้อ", Lightbulb, "/recommendations"],
+  ["chats", "LINE Inbox", MessageCircle, "/chats"],
   ["customers", "บัญชีขายเชื่อ & ลูกค้าประจำ", WalletCards, "/customers"],
   ["employees", "จัดการบัญชีพนักงาน", Users, "/employees"],
 ] as const;
