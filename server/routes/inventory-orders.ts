@@ -38,6 +38,7 @@ interface InventoryOrderItemRow extends RowDataPacket {
   productId: number;
   sku: string;
   productName: string;
+  barcode: string | null;
   categoryName: string;
   supplierName: string | null;
   supplierId: number | null;
@@ -52,6 +53,8 @@ interface InventoryOrderItemRow extends RowDataPacket {
   receivedQuantity: number | null;
   receivedUnitCost: number | null;
   lotNo: string | null;
+  batchId: number | null;
+  batchSellingPrice: number | null;
   batchReceivedDate: string | null;
   expiryDate: string | null;
 }
@@ -247,8 +250,9 @@ inventoryOrdersRouter.get("/:id", asyncHandler(async (request, response) => {
       s.supplier_name AS supplierName,
       p.supplier_id AS supplierId,
       p.base_unit AS unit,
+      default_unit.barcode AS barcode,
       p.cost_price AS costPrice,
-      COALESCE(default_unit.selling_price, 0) AS sellingPrice,
+      COALESCE(pb.selling_price, default_unit.selling_price, 0) AS sellingPrice,
       COALESCE(stock.stockQuantity, 0) AS currentStock,
       p.reorder_point AS reorderPoint,
       ri.ordered_quantity_base AS suggestedQuantity,
@@ -257,6 +261,8 @@ inventoryOrdersRouter.get("/:id", asyncHandler(async (request, response) => {
       gri.quantity_base AS receivedQuantity,
       gri.unit_cost AS receivedUnitCost,
       pb.lot_no AS lotNo,
+      pb.batch_id AS batchId,
+      pb.selling_price AS batchSellingPrice,
       DATE_FORMAT(pb.received_date, '%Y-%m-%d') AS batchReceivedDate,
       DATE_FORMAT(pb.expiry_date, '%Y-%m-%d') AS expiryDate
     FROM purchase_order_items ri
@@ -406,14 +412,6 @@ inventoryOrdersRouter.post("/:id/receive", asyncHandler(async (request, response
     for (const item of items) {
       const received = receivedItems.get(item.id);
       if (!received) throw new ApiError(400, `ไม่พบจำนวนรับจริงของ ${item.productName}`);
-      const [duplicateLots] = await connection.query<Array<RowDataPacket & { id: number }>>(`
-        SELECT batch_id AS id
-        FROM product_batches
-        WHERE product_id = ? AND lot_no = ?
-        LIMIT 1
-        FOR UPDATE
-      `, [item.productId, received.lotNo]);
-      if (duplicateLots[0]) throw new ApiError(409, `เลขล็อต ${received.lotNo} ของ ${item.productName} ถูกใช้งานแล้ว`);
       const [receiptItem] = await connection.execute<ResultSetHeader>(`
         INSERT INTO goods_receipt_items (receipt_id, product_id, quantity_base, unit_cost)
         VALUES (?, ?, ?, ?)
@@ -424,9 +422,9 @@ inventoryOrdersRouter.post("/:id/receive", asyncHandler(async (request, response
       const [batch] = await connection.execute<ResultSetHeader>(`
         INSERT INTO product_batches (
           receipt_item_id, product_id, lot_no, received_date, expiry_date,
-          quantity_received_base, quantity_remaining_base, status
+          quantity_received_base, quantity_remaining_base, selling_price, status
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       `, [
         receiptItem.insertId,
         item.productId,
@@ -435,6 +433,7 @@ inventoryOrdersRouter.post("/:id/receive", asyncHandler(async (request, response
         received.expiryDate,
         received.quantity,
         received.quantity,
+        received.sellingPrice,
         nearExpiry ? "NEAR_EXPIRY" : "ACTIVE",
       ]);
       await connection.execute(`

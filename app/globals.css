@@ -70,9 +70,8 @@ button { color: inherit; }
 .page-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; margin-bottom: 24px; }
 .page-heading h1 { margin: 0; max-width: 610px; font-size: clamp(25px, 2.3vw, 32px); line-height: 1.15; letter-spacing: -.3px; }
 .page-heading p { margin: 6px 0 0; color: var(--muted); font-size: 14px; }
-.periods { display: flex; gap: 14px; padding-bottom: 2px; }
-.periods button { min-width: 90px; height: 48px; padding: 0 20px; background: #fff; border: 1px solid var(--border); border-radius: 8px; cursor: pointer; }
-.periods button.selected { color: white; border-color: var(--green); background: var(--green); box-shadow: 0 4px 6px rgba(0,0,0,.1); }
+.periods { display: flex; align-items: center; gap: 10px; padding-bottom: 2px; color: var(--muted); font-size: 13px; }
+.periods select { min-width: 180px; height: 44px; padding: 0 36px 0 14px; border: 1px solid var(--border); border-radius: 8px; color: var(--ink); background: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 .dashboard-heading { margin-bottom: 30px; }
 .kpi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; }
 .kpi-card { min-height: 176px; padding: 24px 25px; display: flex; flex-direction: column; background: #fff; border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 1px 1px rgba(0,0,0,.05); }
@@ -89,11 +88,13 @@ button { color: inherit; }
 .sales-panel { display: flex; flex-direction: column; }
 .sales-panel .sales-chart { flex: 1; min-height: 0; height: auto; padding: 35px 28px 4px 13px; grid-template-rows: minmax(0, 1fr) 45px; }
 .sales-chart { height: 300px; padding: 27px 28px 18px 13px; display: grid; grid-template-columns: 38px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 60px; column-gap: 8px; }
-.chart-y-axis { grid-column: 1; grid-row: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; color: var(--muted); font-size: 10px; }
-.chart-plot { grid-column: 2; grid-row: 1; position: relative; min-height: 0; padding: 0 8px; display: flex; align-items: flex-end; justify-content: space-around; gap: 15px; border-bottom: 1px solid #c8d4cc; }
-.chart-gridline { position: absolute; z-index: 0; left: 8px; right: 8px; height: 1px; background: #c8d4cc; pointer-events: none; }
-.chart-x-axis { grid-column: 2; grid-row: 2; padding: 5px 8px 0; display: flex; justify-content: space-around; gap: 15px; }
-.bar-column { position: relative; z-index: 1; flex: 1; min-width: 0; max-width: 78px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.chart-y-axis { position: relative; grid-column: 1; grid-row: 1; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; color: var(--muted); font-size: 10px; }
+.chart-plot { grid-column: 2; grid-row: 1; position: relative; min-height: 0; padding: 0 34px 0 8px; display: grid; align-items: stretch; border-bottom: 1px solid #c8d4cc; }
+.chart-gridline { position: absolute; z-index: 0; left: 8px; right: 34px; height: 1px; background: #c8d4cc; pointer-events: none; }
+.chart-x-axis { position: relative; grid-column: 2; grid-row: 2; padding: 5px 34px 0 8px; display: grid; align-items: start; }
+.chart-axis-title-y { position: absolute; top: -28px; right: 0; color: var(--muted); font-size: 10px; font-weight: 700; white-space: nowrap; }
+.chart-axis-title-x { position: absolute; top: 5px; right: 0; color: var(--muted); font-size: 10px; font-weight: 700; white-space: nowrap; }
+.bar-column { position: relative; z-index: 1; justify-self: center; width: 100%; min-width: 0; max-width: 78px; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
 .bar { width: min(100%, 56px); min-height: 0; flex: 0 0 auto; background: #007450; border-radius: 5px 5px 0 0; transition: height .35s ease; }
 .bar-column span, .hour-column span { font-size: 9px; white-space: nowrap; color: var(--muted); }
 .donut { width: 174px; height: 174px; border-radius: 50%; margin: 24px auto 20px; display: grid; place-items: center; background: var(--donut-background, #e8eefb); position: relative; }
@@ -133,17 +134,16 @@ td { height: 61px; padding: 0 20px; text-align: center; border-top: 1px solid #e
 .product-form-scroll { min-height: 0; overflow-y: auto; }
 
 @media (max-width: 1080px) {
-  .sidebar { width: 230px; }.app-main { margin-left: 230px; }
-  .content { padding-inline: 22px; }.kpi-grid, .dashboard-grid { gap: 20px; }
-  .page-heading { align-items: flex-start; flex-direction: column; }.periods { width: 100%; }.periods button { flex: 1; }
-  .profile > div:nth-child(2), .profile > svg { display: none; }
-}
-
-@media (max-width: 820px) {
   .sidebar { transform: translateX(-102%); width: 280px; transition: transform .25s ease; box-shadow: 10px 0 35px rgba(0,0,0,.18); }.sidebar.open { transform: translateX(0); }
   .backdrop { display: block; position: fixed; z-index: 29; inset: 0; border: 0; background: rgba(11,28,48,.38); }
   .close-menu { display: grid; place-items: center; position: absolute; right: 12px; top: 22px; width: 36px; height: 36px; border: 0; background: transparent; }
   .app-main { margin-left: 0; }.menu-button { display: grid; place-items: center; width: 40px; height: 40px; border: 0; background: transparent; }
+  .content { padding-inline: 22px; }.kpi-grid, .dashboard-grid { gap: 20px; }
+  .page-heading { align-items: flex-start; flex-direction: column; }.periods { width: 100%; justify-content: space-between; }.periods select { flex: 1; }
+  .profile > div:nth-child(2), .profile > svg { display: none; }
+}
+
+@media (max-width: 820px) {
   .topbar { padding-inline: 14px; }.terminal { font-size: 17px; }.search { width: auto; flex: 1; }
   .kpi-grid { grid-template-columns: 1fr; }.kpi-card { min-height: 145px; }.kpi-card > strong { margin-top: 12px; }
   .dashboard-grid { grid-template-columns: 1fr; }.share-panel { min-height: 0; }
@@ -151,7 +151,7 @@ td { height: 61px; padding: 0 20px; text-align: center; border-top: 1px solid #e
 
 @media (max-width: 540px) {
   .content { padding: 18px 14px 36px; }.page-heading h1 { font-size: 24px; }.page-heading p { font-size: 12px; }
-  .periods { gap: 7px; }.periods button { min-width: 0; padding: 0 8px; height: 42px; font-size: 13px; }
+  .periods { gap: 7px; }.periods select { min-width: 0; height: 42px; font-size: 13px; }
   .topbar .icon-button { display: none; }.profile { margin-left: 0; }.avatar { width: 34px; height: 32px; }
   .sales-chart { padding-inline: 8px; grid-template-columns: 30px minmax(0, 1fr); }.chart-plot, .chart-x-axis { gap: 6px; }.chart-x-axis { padding-inline: 4px; }.bar-column span, .chart-x-axis span { font-size: 7px; }.hourly-chart { padding-inline: 12px; gap: 5px; }.hour-column span { font-size: 7px; }
 }
@@ -430,8 +430,8 @@ html.dark-mode .api-message.error, html.dark-mode .form-error { color: #ffd0d0; 
 html.dark-mode .primary-button, html.dark-mode .row-action, html.dark-mode .cart-total button, html.dark-mode .payment-confirm-button, html.dark-mode .receipt-print, html.dark-mode .notice button, html.dark-mode .pagination button.selected, html.dark-mode .recommendation-pagination button.selected, html.dark-mode .chip-row button.selected, html.dark-mode .subtabs button.selected, html.dark-mode .periods button.selected { color: var(--on-action); background: var(--action); }
 html.dark-mode .primary-button:hover, html.dark-mode .row-action:hover, html.dark-mode .cart-total button:hover, html.dark-mode .payment-confirm-button:hover, html.dark-mode .notice button:hover { background: var(--action-hover); }
 html.dark-mode .primary-button:disabled, html.dark-mode .row-action:disabled, html.dark-mode .payment-confirm-button:disabled { color: #a8bcb1; background: #43574d; }
-html.dark-mode .setting-card > button, html.dark-mode .save-bar > button, html.dark-mode .card-heading button, html.dark-mode .table-tools button, html.dark-mode .recommendation-tools > button, html.dark-mode .periods button, html.dark-mode .pagination button, html.dark-mode .recommendation-pagination button, html.dark-mode .secondary-button, html.dark-mode .tiny-button, html.dark-mode .receipt-buttons button, html.dark-mode .payment-discount, html.dark-mode .cash-presets button, html.dark-mode .payment-keypad button { color: var(--ink); border-color: var(--border); background: var(--surface-raised); }
-html.dark-mode .setting-card > button:hover, html.dark-mode .save-bar > button:hover, html.dark-mode .card-heading button:hover, html.dark-mode .table-tools button:hover, html.dark-mode .recommendation-tools > button:hover, html.dark-mode .periods button:hover, html.dark-mode .pagination button:hover, html.dark-mode .recommendation-pagination button:hover, html.dark-mode .secondary-button:hover, html.dark-mode .tiny-button:hover, html.dark-mode .cash-presets button:hover, html.dark-mode .payment-keypad button:hover { border-color: var(--green); background: #3b5247; }
+html.dark-mode .setting-card > button, html.dark-mode .save-bar > button, html.dark-mode .card-heading button, html.dark-mode .table-tools button, html.dark-mode .recommendation-tools > button, html.dark-mode .periods select, html.dark-mode .pagination button, html.dark-mode .recommendation-pagination button, html.dark-mode .secondary-button, html.dark-mode .tiny-button, html.dark-mode .receipt-buttons button, html.dark-mode .payment-discount, html.dark-mode .cash-presets button, html.dark-mode .payment-keypad button { color: var(--ink); border-color: var(--border); background: var(--surface-raised); }
+html.dark-mode .setting-card > button:hover, html.dark-mode .save-bar > button:hover, html.dark-mode .card-heading button:hover, html.dark-mode .table-tools button:hover, html.dark-mode .recommendation-tools > button:hover, html.dark-mode .periods select:hover, html.dark-mode .pagination button:hover, html.dark-mode .recommendation-pagination button:hover, html.dark-mode .secondary-button:hover, html.dark-mode .tiny-button:hover, html.dark-mode .cash-presets button:hover, html.dark-mode .payment-keypad button:hover { border-color: var(--green); background: #3b5247; }
 html.dark-mode .setting-card > button.mode-selected { color: #b7f5d3; border-color: #67dea3; background: #305744; }
 html.dark-mode .tabs button, html.dark-mode .credit-actions > button:first-child, html.dark-mode .movement-link, html.dark-mode .view-all, html.dark-mode .modal-close, html.dark-mode .receipt-close { color: var(--muted); }
 html.dark-mode .tabs button.selected, html.dark-mode .credit-actions > button:first-child:hover, html.dark-mode .movement-link:hover, html.dark-mode .view-all:hover { color: var(--green); }
@@ -990,6 +990,18 @@ html.dark-mode .table-action-menu-item.danger:hover { background: #5b3d3f; }
 .sup-search-input { width: 100%; padding-left: 38px; box-sizing: border-box; }
 .sup-icon-box { width: 36px; height: 36px; border-radius: 8px; background-color: #f1f5f9; display: flex; align-items: center; justify-content: center; color: #046c4e; flex-shrink: 0; }
 .sup-table-cell-flex { display: flex; align-items: center; gap: 10px; }
+.sup-list-table table { min-width: 1100px; table-layout: fixed; }
+.sup-list-table th, .sup-list-table td { text-align: left; }
+.sup-list-table th, .sup-list-table td { box-sizing: border-box; }
+.sup-list-table th:nth-child(1) { width: 24%; }
+.sup-list-table th:nth-child(2) { width: 13%; }
+.sup-list-table th:nth-child(3) { width: 13%; }
+.sup-list-table th:nth-child(4) { width: 21%; padding-left: 28px; }
+.sup-list-table td:nth-child(4) { padding-left: 28px; overflow-wrap: anywhere; }
+.sup-list-table th:nth-child(5) { width: 23%; }
+.sup-list-table th:nth-child(6) { width: 6%; }
+.sup-list-table .sup-th-action, .sup-list-table .sup-td-action { text-align: center; }
+.stock-list-table th:first-child, .stock-list-table td:first-child { text-align: left !important; }
 .sup-th-action, .sup-td-action { width: 50px; text-align: center; }
 .action-menu-btn { background: transparent; border: none; cursor: pointer; padding: 6px; border-radius: 8px; color: #64748b; display: inline-flex; align-items: center; justify-content: center; transition: background-color 0.15s ease, color 0.15s ease; }
 .action-menu-btn:hover, .action-menu-btn.active { background-color: #f1f5f9; color: #0f172a; }
@@ -1059,7 +1071,7 @@ html.dark-mode .table-action-menu-item.danger:hover { background: #5b3d3f; }
 .db-share-legend-left i { width: 10px !important; height: 10px !important; border-radius: 50% !important; display: inline-block !important; }
 .db-share-legend-right { display: flex !important; align-items: center !important; gap: 10px !important; }
 .db-share-green-text { color: #046c4e !important; font-weight: 600 !important; font-size: 14px !important; }
-.db-bar-label { flex: 1; min-width: 0; max-width: 78px; overflow: hidden; text-overflow: ellipsis; text-align: center; font-size: 10px !important; color: #64748b !important; white-space: nowrap !important; display: block !important; }
+.db-bar-label { justify-self: center; width: 100%; min-width: 0; max-width: 78px; overflow: hidden; text-overflow: ellipsis; text-align: center; font-size: 10px !important; color: #64748b !important; white-space: nowrap !important; display: block !important; }
 .chart-x-axis-daily { align-items: flex-start; overflow: visible; }
 .chart-x-axis-daily .db-bar-label { writing-mode: vertical-rl; transform: rotate(180deg); flex: 1; min-width: 0; height: 52px; overflow: visible; line-height: 1; }
 .db-hour-label { font-size: 11px !important; color: #64748b !important; text-align: center !important; white-space: nowrap !important; margin-top: 6px !important; display: block !important; }
@@ -1166,8 +1178,8 @@ html.dark-mode .pos-subcategory-heading { color: var(--muted); }
 .hour-bar { position: absolute; bottom: 18px; left: 12%; width: 76%; border-radius: 5px 5px 0 0; }
 .hour-column span.db-hour-label { position: absolute; right: 0; bottom: 0; left: 0; height: auto; margin: 0 !important; font-size: 8px !important; line-height: 1; letter-spacing: -0.35px; }
 .best-sellers-page-heading { min-height: 0; margin-bottom: 8px; }
-.best-sellers-panel { margin-top: 8px; }
-.hourly-chart { height: 250px; padding: 0 0 8px; display: block; overflow-x: scroll; overflow-y: hidden; scrollbar-width: thin; scrollbar-color: #a8c8b9 #edf3ef; }
+.best-sellers-panel { margin-top: 28px; }
+.hourly-chart { height: 270px; padding: 0 0 8px; display: block; overflow-x: scroll; overflow-y: hidden; scrollbar-width: thin; scrollbar-color: #a8c8b9 #edf3ef; }
 .hourly-chart::-webkit-scrollbar { height: 8px; }
 .hourly-chart::-webkit-scrollbar-track { border-radius: 99px; background: #edf3ef; }
 .hourly-chart::-webkit-scrollbar-thumb { border-radius: 99px; background: #a8c8b9; }
@@ -1175,6 +1187,8 @@ html.dark-mode .pos-subcategory-heading { color: var(--muted); }
 .hourly-gridline { stroke: #dfe7e2; stroke-width: 1; }
 .hourly-bar-rect { rx: 3px; }
 .hourly-y-tick, .hourly-x-tick { fill: #64748b; font-family: inherit; font-size: 11px; }
+.hourly-axis-title { fill: #475569; font-family: inherit; font-size: 12px; font-weight: 700; }
+.sales-panel .chart-plot, .sales-panel .chart-x-axis { padding-right: 34px; padding-left: 8px; }
 html.dark-mode .hourly-gridline { stroke: #3c4c44; }
 html.dark-mode .hourly-scatter-line { stroke: #47c79c; }
 html.dark-mode .hourly-y-tick, html.dark-mode .hourly-x-tick { fill: var(--muted); }
@@ -1224,3 +1238,4 @@ html.dark-mode .hourly-y-tick, html.dark-mode .hourly-x-tick { fill: var(--muted
 .chat-empty { display: grid; place-items: center; align-content: center; gap: 8px; min-height: 180px; color: var(--muted); text-align: center; font-size: 13px; }
 @media (max-width: 1050px) { .chat-workspace { grid-template-columns: minmax(220px, .8fr) minmax(360px, 1.65fr); }.chat-details-panel { display: none; } }
 @media (max-width: 720px) { .chat-inbox-header, .chat-header-actions { align-items: flex-start; flex-direction: column; }.chat-workspace { grid-template-columns: 1fr; }.chat-list-panel { max-height: 260px; overflow: auto; border-right: 0; border-bottom: 1px solid var(--border); }.chat-messages { min-height: 300px; }.chat-thread-header { align-items: flex-start; flex-direction: column; } }
+html.dark-mode .hourly-axis-title { fill: var(--ink); }

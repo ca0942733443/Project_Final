@@ -3,6 +3,7 @@
 import {
   Bell,
   CalendarDays,
+  Boxes,
   ChevronDown,
   ClipboardList,
   Clock3,
@@ -55,7 +56,7 @@ const navigation = [
   ["dashboard", "แดชบอร์ดสรุปรายได้", LayoutDashboard, "/"],
   ["pos", "หน้าจอขายหน้าร้าน", Store, "/pos"],
   ["suppliers", "จัดการผู้จำหน่าย", Truck, "/suppliers"],
-  ["stock", "จัดการสต็อก", Warehouse, "/stock"], // 🟢 เพิ่มเมนู "จัดการสต็อก" ตรงนี้
+  ["stock", "จัดการสต็อก", Warehouse, "/stock"],
   ["inventory-orders", "คำสั่งซื้อสินค้าคงคลัง", ClipboardList, "/inventory-orders"],
   ["recommendations", "ระบบแนะนำการสั่งซื้อ", Lightbulb, "/recommendations"],
   ["chats", "LINE Inbox", MessageCircle, "/chats"],

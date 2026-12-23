@@ -261,9 +261,10 @@ CREATE TABLE IF NOT EXISTS `captain_kai_sod_db`.`product_batches` (
   `expiry_date` DATE NULL DEFAULT NULL,
   `quantity_received_base` DECIMAL(14,3) NOT NULL,
   `quantity_remaining_base` DECIMAL(14,3) NOT NULL,
+  `selling_price` DECIMAL(12,2) NOT NULL DEFAULT 0,
   `status` ENUM('ACTIVE', 'NEAR_EXPIRY', 'EXPIRED', 'DEPLETED') NOT NULL DEFAULT 'ACTIVE',
   PRIMARY KEY (`batch_id`),
-  UNIQUE INDEX `uq_product_batch` (`product_id` ASC, `lot_no` ASC) VISIBLE,
+  INDEX `idx_product_batch_lot` (`product_id` ASC, `lot_no` ASC) VISIBLE,
   INDEX `fk_product_batches_receipt_item` (`receipt_item_id` ASC) VISIBLE,
   CONSTRAINT `fk_product_batches_receipt_item`
     FOREIGN KEY (`receipt_item_id`)
